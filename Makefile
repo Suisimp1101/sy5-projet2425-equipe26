@@ -1,7 +1,12 @@
+OUT = fsh
 CC = gcc
 CFLAGS = -g -Wall -Wextra
 
-compile : main.c
-	$(CC) $(CFLAGS) -c main.c
+all: $(OUT)
+	./$(OUT)
 
-clean : rm -f prog *.o
+$(OUT): src/main.c
+	$(CC) $(CFLAGS) src/main.c -o $(OUT)
+
+clean:
+	rm -f fsh *.o
