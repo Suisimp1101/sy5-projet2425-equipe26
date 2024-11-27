@@ -39,19 +39,17 @@ int cd_fsh(char* pathname){
 
 /*Vérifier si on peut faire les erreurs comme ça*/
 int pwd_fsh() {
-    char buffer[BUFFER_SIZE];
-
-    if (getcwd(buffer, BUFFER_SIZE) == NULL) {
-        write(STDERR_FILENO, "pwd: ", 5);
-        write(STDERR_FILENO, strerror(errno), strlen(strerror(errno)));
-        write(STDERR_FILENO, "\n", 1);
-        return 1;
-    }
-
-    write(STDOUT_FILENO, buffer, strlen(buffer));
-    write(STDOUT_FILENO, "\n", 1);
-    return 0;
+   char buffer[BUFFER_SIZE];
+   if (getcwd(buffer, BUFFER_SIZE) == NULL) {
+       perror("pwd");
+       write(STDERR_FILENO, "\n", 1);
+       return 1;
+   }
+   write(STDOUT_FILENO, buffer, strlen(buffer));
+   write(STDOUT_FILENO, "\n", 1);
+   return 0;
 }
+
 
 int exit_fsh(int val){
     _exit(val); 
@@ -86,19 +84,32 @@ char** stringSeparator (char* s,const char* sep){
 ajouter les couleurs comme demandé dans le sujet et
 intégrer les [] , le $ et l'espace final dans le prompt (en les comptant dans la taille max)*/
 void format_prompt(char *formatted_prompt) {
-    char cwd[BUFFER_SIZE];
-    if (getcwd(cwd, sizeof(cwd)) == NULL) {
-        perror("getcwd");
-        return;
-    }
-
-    size_t espace_prompt = PROMPT_MAX_LENGTH - 2;
-
-    if (strlen(cwd) > espace_prompt) {
-        snprintf(formatted_prompt, espace_prompt + 1, "...%s", cwd + strlen(cwd) - espace_prompt + 3);
-    } else {
-        snprintf(formatted_prompt, espace_prompt + 1, "%s", cwd);
-    }
+   char cwd[BUFFER_SIZE];
+   if (getcwd(cwd, sizeof(cwd)) == NULL) {
+       perror("getcwd");
+       return;
+   }
+   // Changement de la couleur en fonction du code de retour
+   const char *status_color = (last_exit_code == 0) ? "\033[32m" : "\033[91m";
+   char status[2];
+   snprintf(status, sizeof(status), "%d", last_exit_code);
+   // Troncature du répertoire courant
+   char truncated_cwd[BUFFER_SIZE];
+   size_t cwd_length = strlen(cwd);
+   if (cwd_length > PROMPT_MAX_LENGTH - 5) { // "[0]" ou "[1]", et "$ "
+       snprintf(truncated_cwd, sizeof(truncated_cwd), "...%s", cwd + cwd_length - (PROMPT_MAX_LENGTH - 8)); // pour les "..."
+   } else {
+       snprintf(truncated_cwd, sizeof(truncated_cwd), "%s", cwd);
+   }
+   // Construction du prompt formaté
+   snprintf(
+       formatted_prompt,
+       PROMPT_MAX_LENGTH + BUFFER_SIZE,
+       "\001%s\002[%s]\001\033[34m\002%s\001\033[00m\002$ ",
+       status_color,
+       status,
+       truncated_cwd
+   );
 }
 
 /*commandfinder str interprète l'entrée str saisi par l'utilisateur et appelle la fonction correspondante 
@@ -189,6 +200,7 @@ int commandfinder (char* str){
 /* BOUCLE MAIN */
 
 int main() {
+    rl_outstream = stderr;
     char formatted_prompt[PROMPT_MAX_LENGTH]; /*Prompt à afficher*/
 
     while (1) {
@@ -201,4 +213,3 @@ int main() {
 
     return last_exit_code;
 }
-
