@@ -1,14 +1,90 @@
 #include <unistd.h>
 #include <errno.h>
 #include <string.h>
-#include <stdio.h>
+#include <stdlib.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <readline/readline.h>
+#include <readline/history.h>
 
 #define BUFFER_SIZE 4096
 #define PROMPT_MAX_LENGTH 30
 
-int last_exit_code = 0;
+int last_exit_code = 0; /*Dernier résultat d'une commande*/
 
+
+/* COMMANDES INTERNES */
+
+/*Fonction ftype : affiche le type de fichier référencé par pathname et renvoie 0 ou 1 en cas d'erreur*/
+int ftype_fsh(char* pathname){
+    struct stat info;
+    if (lstat(pathname,&info) == -1){ /*En cas d'erreur*/
+        perror("lstat");
+        return 1;
+    } 
+    switch(info.st_mode & __S_IFMT){ /*Vérifie le type de fichier et affiche en fonction*/
+        case __S_IFDIR : write(STDOUT_FILENO,"directory",strlen("directory"));         break;
+        case __S_IFREG : write(STDOUT_FILENO,"regular file",strlen("regular file"));   break;
+        case __S_IFLNK : write(STDOUT_FILENO,"symbolic link",strlen("symbolic link")); break;
+        case __S_IFIFO: write(STDOUT_FILENO,"named pipe",strlen("named pipe"));        break;
+        default : write(STDOUT_FILENO,"other",strlen("other"));                        break;
+    }
+    write(STDOUT_FILENO,"\n",1); /*Retour à la ligne*/
+    return 0;
+}
+
+int cd_fsh(char* pathname){
+    return 0;
+}
+
+/*Vérifier si on peut faire les erreurs comme ça*/
+int pwd_fsh() {
+    char buffer[BUFFER_SIZE];
+
+    if (getcwd(buffer, BUFFER_SIZE) == NULL) {
+        write(STDERR_FILENO, "pwd: ", 5);
+        write(STDERR_FILENO, strerror(errno), strlen(strerror(errno)));
+        write(STDERR_FILENO, "\n", 1);
+        return 1;
+    }
+
+    write(STDOUT_FILENO, buffer, strlen(buffer));
+    write(STDOUT_FILENO, "\n", 1);
+    return 0;
+}
+
+int exit_fsh(int val){
+    _exit(val); 
+    return 0; /*Jamais atteint*/
+}
+
+/* FOR */
+
+int for_fsh (char* a, char* b, char* c){
+    return 0;
+}
+
+/* UTILITAIRES */
+
+/*stringSeparator s sep sépare la chaîne de caractère s selon le premier caractère de sep puis renvoie une array de cette séparation*/
+char** stringSeparator (char* s,const char* sep){
+    int n = 0; /*Compteur de separateurs pour connaitre la taille du tableau renvoyé*/
+    for(size_t i = 0 ; i<strlen(s); i++){
+        if (*(s+i) == *sep){n++;}
+    }
+    char** res = malloc(sizeof(char*)*(n+2)); /*Il y a un mot de plus que de séparateurs et on termine l'array par un NULL supplémentaire*/
+    char *strsep = strtok(s, sep); /*Permet de séparer la chaîne de caractères s selon les caractères de sep*/
+    for(int i = 0; i<=n ; i++){ /*Rempli l'array à renvoyer*/
+        res[i] = strsep;
+        strsep = strtok(NULL, sep);
+    }
+    res[n+1] = NULL; /*Permet les boucles while*/
+    return res;
+}
+
+/*TODO : Enlever les snprintf et perror , 
+ajouter les couleurs comme demandé dans le sujet et
+intégrer les [] , le $ et l'espace final dans le prompt (en les comptant dans la taille max)*/
 void format_prompt(char *formatted_prompt) {
     char cwd[BUFFER_SIZE];
     if (getcwd(cwd, sizeof(cwd)) == NULL) {
@@ -25,57 +101,104 @@ void format_prompt(char *formatted_prompt) {
     }
 }
 
-int pwd() {
-    char buffer[BUFFER_SIZE];
-
-    if (getcwd(buffer, BUFFER_SIZE) == NULL) {
-        write(STDERR_FILENO, "pwd: ", 5);
-        write(STDERR_FILENO, strerror(errno), strlen(strerror(errno)));
-        write(STDERR_FILENO, "\n", 1);
-        return 1;
+/*commandfinder str interprète l'entrée str saisi par l'utilisateur et appelle la fonction correspondante 
+ou affiche une erreur puis renvoie l'entier correspondant au résultat*/
+int commandfinder (char* str){
+    char** commands = stringSeparator(str," "); /*Sépare tout les mots de l'entrée str*/
+    if(commands[0]==NULL){ /*Si l'entrée est composée d'espace alors on ne change rien (on considère l'entrée comme vide)*/
+        return last_exit_code;
     }
-
-    write(STDOUT_FILENO, buffer, strlen(buffer));
-    write(STDOUT_FILENO, "\n", 1);
-    return 0;
+    if(strcmp(commands[0],"ftype")==0){ /*On entre la commande ftype*/
+        if(commands[1]==NULL){ /*Il n y a pas de deuxième mot*/
+            write(STDOUT_FILENO, "Manque d'arguments\n", 19);
+            free(commands);
+            return 1;
+        }else if(commands[2]!=NULL){ /*Il y a plus de mots que demandé*/
+            write(STDOUT_FILENO, "Trop d'arguments\n", 17);
+            free(commands);
+            return 1;
+        }
+        return(ftype_fsh(commands[1]));
+    }
+    else if(strcmp(commands[0],"cd")==0){ /*On entre la commande cd*/
+        if(commands[1]!=NULL && commands[2]!=NULL){
+            write(STDOUT_FILENO, "Trop d'arguments\n", 17);
+            free(commands);
+            return 1;
+        }
+        return cd_fsh(commands[1]);
+    }
+    else if(strcmp(commands[0],"pwd")==0){ /*On entre la commande pwd*/
+        if(commands[1]!=NULL){
+            write(STDOUT_FILENO, "Trop d'arguments\n", 17);
+            free(commands);
+            return 1;
+        }
+        return pwd_fsh();
+    }
+    else if(strcmp(commands[0],"exit")==0){ /*On entre la commande exit*/
+        if(commands[1]!=NULL){
+            if(commands[2]!=NULL){
+                write(STDOUT_FILENO, "Trop d'arguments\n", 17);
+                free(commands);
+                return 1;
+            } else if(strcmp(commands[1],"0")!=0 && atoi(commands[1])==0){ /*On entre un argument qui n'est pas un entier*/
+                write(STDOUT_FILENO, "Mauvais argument\n", 17);
+                free(commands);
+                return 1;
+            } else {
+                exit_fsh(atoi(commands[1])); /*On appelle exit avec un argument*/
+            }
+        }
+        return exit_fsh(last_exit_code); /*On appelle exit sans argument*/
+    }
+    else if(strcmp(commands[0],"for")==0){
+        if(commands[1]==NULL || strlen(commands[1])!=1 || commands[2]==NULL || strcmp(commands[2],"in")!=0 ||
+        commands[3]==NULL || commands[4]==NULL || strcmp(commands[4],"{")!=0 ||
+        commands[5]==NULL || commands[6]==NULL || strcmp(commands[6],"}")!=0){ /*Vérification de l'écriture correcte de la commande for*/
+            write(STDOUT_FILENO, "Commande introuvable\n", 21);
+            free(commands);
+            return 1;
+        }
+        return for_fsh(commands[1], commands[3], commands[5]);
+    }
+    else{
+        switch(fork()){ /*On duplique le processus courant pour utiliser execvp*/
+            case -1 : perror("fork");free(commands);return 1;break; /*Cas d'erreur de fork*/
+            case 0 : int st = execvp(commands[0], commands); /*Processus fils : execvp prend le contrôle du processus ou renvoie -1 en cas d'echec*/
+                if(st == -1){ /*En cas d'échec , termine le processus*/
+                    write(STDOUT_FILENO, "Commande introuvable\n", 21);
+                    free(commands);
+                    exit_fsh(1);
+                }
+                break;
+            default : /*Processus père*/
+                int status;
+                wait(&status); /*Attend que son processus enfant finisse avant de continuer*/
+                if (WIFEXITED(status)) { /*Si le processus enfant s'est correctement fini*/
+                    return(WEXITSTATUS(status)); /*Renvoie le retour du processus enfant*/
+                }
+                return 1;
+                break;
+            }
+    }
+    return last_exit_code; /*Jamais atteint , permet d'alléger les warnings*/
 }
+
+
+/* BOUCLE MAIN */
 
 int main() {
-    char input[BUFFER_SIZE];
-    char formatted_prompt[PROMPT_MAX_LENGTH + 1];
-    format_prompt(formatted_prompt);
+    char formatted_prompt[PROMPT_MAX_LENGTH]; /*Prompt à afficher*/
 
     while (1) {
-        write(STDOUT_FILENO, formatted_prompt, strlen(formatted_prompt));
-        write(STDOUT_FILENO, "$ ", 2);
-
-        ssize_t bytes_read = read(STDIN_FILENO, input, BUFFER_SIZE - 1);
-        if (bytes_read <= 0) {
-            break;
-        }
-
-        input[bytes_read] = '\0';
-        if (input[bytes_read - 1] == '\n') {
-            input[bytes_read - 1] = '\0';
-        }
-
-        if (strcmp(input, "pwd") == 0) {
-            pwd();
-        }
+        format_prompt(formatted_prompt); /*Modification du prompt pour être bien affiché*/
+        char *input = readline(formatted_prompt); /*Demande d'input et affichage du prompt*/
+        add_history(input); /*Ajout de l'input dans l'historique pour pouvoir utiliser les flèches*/
+        if(input == NULL){exit_fsh(last_exit_code);} /*Vérification du CTRL+D*/
+        last_exit_code = commandfinder(input); /*Gestion de l'input*/
     }
 
-    return 0;
+    return last_exit_code;
 }
 
-int ftype(char* pathname){
-    struct stat info;
-    if (lstat(pathname,&info) == -1){return 0;}
-    switch(info.st_mode & __S_IFMT){
-        case __S_IFDIR : printf("directory");      break;
-        case __S_IFREG : printf("regular file");   break;
-        case __S_IFLNK : printf("symbolic link");  break;
-        case __S_IFIFO: printf("named pipe");      break;
-        default : printf("other");                 break;
-    }
-    return 1;
-}
