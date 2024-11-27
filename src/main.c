@@ -32,16 +32,6 @@ int ftype_fsh(char* pathname){
         case __S_IFIFO: write(STDOUT_FILENO,"named pipe",strlen("named pipe"));        break;
         default : write(STDOUT_FILENO,"other",strlen("other"));                        break;
     }
-<<<<<<< src/main.c
-
-    write(STDOUT_FILENO, getcwd(NULL,0), strlen(getcwd(NULL,0)));
-    write(STDOUT_FILENO, "\n", 1);
-    return 0;
-}
-
-int cd(char* pathname) {
-
-
     write(STDOUT_FILENO,"\n",1); /*Retour à la ligne*/
     return 0;
 }
