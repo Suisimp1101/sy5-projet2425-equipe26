@@ -6,7 +6,7 @@ all: $(OUT)
 	./$(OUT)
 
 $(OUT): src/main.c
-	$(CC) $(CFLAGS) src/main.c -o $(OUT)
+	$(CC) $(CFLAGS) src/main.c -o $(OUT) -lreadline
 
 clean:
 	rm -f fsh *.o
