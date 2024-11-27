@@ -1,6 +1,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <string.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -9,8 +10,10 @@
 
 #define BUFFER_SIZE 4096
 #define PROMPT_MAX_LENGTH 30
+#define MAX_PATH 0
 
-int last_exit_code = 0; /*Dernier résultat d'une commande*/
+int last_exit_code = 0;
+char* prev_dir = NULL;  //variable utilisée pour stocker le chemin du répertoire précédent
 
 
 /* COMMANDES INTERNES */
@@ -29,12 +32,46 @@ int ftype_fsh(char* pathname){
         case __S_IFIFO: write(STDOUT_FILENO,"named pipe",strlen("named pipe"));        break;
         default : write(STDOUT_FILENO,"other",strlen("other"));                        break;
     }
+<<<<<<< src/main.c
+
+    write(STDOUT_FILENO, getcwd(NULL,0), strlen(getcwd(NULL,0)));
+    write(STDOUT_FILENO, "\n", 1);
+    return 0;
+}
+
+int cd(char* pathname) {
+
+
     write(STDOUT_FILENO,"\n",1); /*Retour à la ligne*/
     return 0;
 }
 
+/*fonction cd : permet de changer de répertoire courant selon le paramètre indiqué*/
 int cd_fsh(char* pathname){
-    return 0;
+    char buffer[BUFFER_SIZE];
+    char *tmp = (char *) malloc(strlen(getcwd(buffer, BUFFER_SIZE)) + 1);
+    strcpy(tmp, getcwd(buffer, BUFFER_SIZE));
+
+    if (pathname == NULL) {     //cas où la commande cd n'a pas d'arguments
+        free(prev_dir);
+        prev_dir = tmp;         //stocke le répertoire actuel dans la variable prev_dir en tant que répertoire précédent
+        chdir(getenv("HOME"));  //change de répertoire vers celui de $HOME
+        return 0;
+    } else if (chdir(pathname) == 0) {      //cas où il y a un argument
+        chdir(getenv(pathname));    //change de répertoire vers celui passé en argument
+        free(prev_dir);
+        prev_dir = tmp;
+        return 0;
+    } else if (strcmp(pathname, "-") == 0 && prev_dir != NULL) {    //cas où l'argument est "-" et qu'il y a un répertoire précédent
+        chdir(prev_dir);        //change de répertoire vers le répertoire stocké dans la variable prev_dir
+        free(prev_dir);
+        prev_dir = tmp;
+        return 0;
+    } else {        //cas où le chemin en paramètre n'existe pas : renvoie une erreur
+        free(tmp);
+        perror(pathname);
+        return 1;
+    }
 }
 
 /*Vérifier si on peut faire les erreurs comme ça*/
