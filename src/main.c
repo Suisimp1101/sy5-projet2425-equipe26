@@ -64,7 +64,7 @@ int cd_fsh(char* pathname){
     }
 }
 
-/*Vérifier si on peut faire les erreurs comme ça*/
+/*Fonction pwd : affiche le chemin absolu du répertoire courant*/
 int pwd_fsh() {
    char buffer[BUFFER_SIZE];
    if (getcwd(buffer, BUFFER_SIZE) == NULL) {
@@ -107,9 +107,7 @@ char** stringSeparator (char* s,const char* sep){
     return res;
 }
 
-/*TODO : Enlever les snprintf et perror , 
-ajouter les couleurs comme demandé dans le sujet et
-intégrer les [] , le $ et l'espace final dans le prompt (en les comptant dans la taille max)*/
+/*Fonction format_prompt : Met en forme le prompt selon les indications des consignes*/
 void format_prompt(char *formatted_prompt) {
    char cwd[BUFFER_SIZE];
    if (getcwd(cwd, sizeof(cwd)) == NULL) {
@@ -190,19 +188,32 @@ int commandfinder (char* str){
         }
         return exit_fsh(last_exit_code); /*On appelle exit sans argument*/
     }
-    else if(strcmp(commands[0],"for")==0){
+    else if(strcmp(commands[0],"for")==0){ /*On entre la commande for*/
+        int i=0;
+        while(commands[i+1]!=NULL){i++;} /*Permet d'avoir l'index du dernier mot de l'entrée str*/
         if(commands[1]==NULL || strlen(commands[1])!=1 || commands[2]==NULL || strcmp(commands[2],"in")!=0 ||
         commands[3]==NULL || commands[4]==NULL || strcmp(commands[4],"{")!=0 ||
-        commands[5]==NULL || commands[6]==NULL || strcmp(commands[6],"}")!=0){ /*Vérification de l'écriture correcte de la commande for*/
+        commands[5]==NULL || commands[6]==NULL || strcmp(commands[i],"}")!=0) { /*Vérification de l'écriture correcte de la commande for*/
             write(STDOUT_FILENO, "Commande introuvable\n", 21);
             free(commands);
             return 1;
         }
-        return for_fsh(commands[1], commands[3], commands[5]);
+
+        i = 5; /*Premier élément de la boucle*/
+        char* loopbody = malloc(sizeof(char*)); /*Va stocker le contenu du corps de la boucle*/
+        *loopbody = '\0';
+        while(commands[i+1]!=NULL){
+            loopbody = strcat(loopbody,commands[i]); /*Prend chaque élement puis un espace*/
+            loopbody = strcat(loopbody," ");
+            i++;
+        }
+        return for_fsh(commands[1], commands[3], loopbody);
     }
     else{
         switch(fork()){ /*On duplique le processus courant pour utiliser execvp*/
-            case -1 : perror("fork");free(commands);return 1;break; /*Cas d'erreur de fork*/
+            case -1 : perror("fork");
+            free(commands);
+            return 1;break; /*Cas d'erreur de fork*/
             case 0 : int st = execvp(commands[0], commands); /*Processus fils : execvp prend le contrôle du processus ou renvoie -1 en cas d'echec*/
                 if(st == -1){ /*En cas d'échec , termine le processus*/
                     write(STDOUT_FILENO, "Commande introuvable\n", 21);
