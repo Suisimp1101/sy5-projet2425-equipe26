@@ -1,0 +1,220 @@
+#include <unistd.h>
+#include <errno.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+#include "commands.h"
+
+#define BUFFER_SIZE 4096
+#define PROMPT_MAX_LENGTH 30
+
+int last_exit_code = 0;
+
+/*concatCommand commands replace index renvoie la ligne de commande concaténée selon commands en remplacant l'indice index par replace*/
+char* concatCommand(char** commands , char* replace , int index, char* rep){
+    int n = 0; /*Compteur pour la taille du malloc*/
+    int i = 0;
+    while(commands[i]!=NULL){ /*Compte la taille de la commande pour le malloc*/
+        if(i!=index){
+            n= n+strlen(commands[i]);
+        }
+        n++;
+        i++;
+    }
+    char* res = malloc(sizeof(char)*(1+n+strlen(replace)+strlen(rep)));
+    *res = '\0';
+    i = 0;
+    while(commands[i]!=NULL){ /*Crée la commande*/
+        if(i==index){
+            res = strcat(res,rep);
+            res = strcat(res,"/");
+            res = strcat(res,replace);
+        } else {
+            res = strcat(res,commands[i]);
+        }
+        res = strcat(res," ");
+        i++;
+    }
+    return(res);
+}
+
+/*stringSeparator s sep sépare la chaîne de caractère s selon le premier caractère de sep puis renvoie une array de cette séparation*/
+char** stringSeparator (char* s,const char* sep){
+    int n = 0; /*Compteur de separateurs pour connaitre la taille du tableau renvoyé*/
+    for(size_t i = 0 ; i<strlen(s); i++){
+        if (*(s+i) == *sep){n++;}
+    }
+    char** res = malloc(sizeof(char*)*(n+2)); /*Il y a un mot de plus que de séparateurs et on termine l'array par un NULL supplémentaire*/
+    char *strsep = strtok(s, sep); /*Permet de séparer la chaîne de caractères s selon les caractères de sep*/
+    for(int i = 0; i<=n ; i++){ /*Rempli l'array à renvoyer*/
+        res[i] = strsep;
+        strsep = strtok(NULL, sep);
+    }
+    res[n+1] = NULL; /*Permet les boucles while*/
+    return res;
+}
+
+/*Fonction format_prompt : Met en forme le prompt selon les indications des consignes*/
+void format_prompt(char *formatted_prompt) {
+    char cwd[BUFFER_SIZE];
+    if (getcwd(cwd, sizeof(cwd)) == NULL) {
+        perror("getcwd");
+        return;
+    }
+    // Changement de la couleur en fonction du code de retour
+    const char *status_color = (last_exit_code == 0) ? "\033[32m" : "\033[91m";
+
+    //Calcul de la longueur du last_exit_code
+    int code_length = snprintf(NULL, 0, "%d", last_exit_code);
+
+    char status[code_length + 1];
+    snprintf(status, sizeof(status), "%d", last_exit_code);
+    // Troncature du répertoire courant
+    char truncated_cwd[BUFFER_SIZE];
+    size_t cwd_length = strlen(cwd);
+    if (cwd_length > (size_t)(PROMPT_MAX_LENGTH - code_length + 4)) { // "[0]" ou "[1544545]", et "$ "
+        snprintf(truncated_cwd, sizeof(truncated_cwd), "...%s", cwd + cwd_length - (PROMPT_MAX_LENGTH - 8)); // pour les "..."
+    } else {
+        snprintf(truncated_cwd, sizeof(truncated_cwd), "%s", cwd);
+    }
+    // Construction du prompt formaté
+    snprintf(
+            formatted_prompt,
+            PROMPT_MAX_LENGTH + BUFFER_SIZE,
+            "\001%s\002[%s]\001\033[34m\002%s\001\033[00m\002$ ",
+            status_color,
+            status,
+            truncated_cwd
+    );
+}
+
+/* GESTION D'ENTREE */
+
+/*commandfinder str interprète l'entrée str saisi par l'utilisateur et appelle la fonction correspondante
+ou affiche une erreur puis renvoie l'entier correspondant au résultat*/
+int commandfinder (char* str){
+    char** commands = stringSeparator(str," "); /*Sépare tout les mots de l'entrée str*/
+    if(commands[0]==NULL){ /*Si l'entrée est composée d'espace alors on ne change rien (on considère l'entrée comme vide)*/
+        free(commands);
+        return last_exit_code;
+    }
+    if(strcmp(commands[0],"ftype")==0){ /*On entre la commande ftype*/
+        if(commands[1]==NULL){ /*Il n y a pas de deuxième mot*/
+            write(STDOUT_FILENO, "Manque d'arguments\n", 19);
+            free(commands);
+            last_exit_code = 1;
+            return 1;
+        }else if(commands[2]!=NULL){ /*Il y a plus de mots que demandé*/
+            write(STDOUT_FILENO, "Trop d'arguments\n", 17);
+            free(commands);
+            last_exit_code = 1;
+            return 1;
+        }
+        last_exit_code = ftype_fsh(commands[1]);
+        free(commands);  /*Libère la mémoire allouée pour commands*/
+        return last_exit_code;
+    }
+
+    else if(strcmp(commands[0],"cd")==0){ /*On entre la commande cd*/
+        if(commands[1]!=NULL && commands[2]!=NULL){
+            write(STDOUT_FILENO, "Trop d'arguments\n", 17);
+            free(commands);
+            last_exit_code = 1;
+            return 1;
+        }
+        last_exit_code = cd_fsh(commands[1]);
+        free(commands);  /*Libère la mémoire allouée pour commands*/
+        return last_exit_code;
+    }
+
+    else if(strcmp(commands[0],"pwd")==0){ /*On entre la commande pwd*/
+        if(commands[1]!=NULL){
+            write(STDOUT_FILENO, "Trop d'arguments\n", 17);
+            free(commands);
+            last_exit_code = 1;
+            return 1;
+        }
+        last_exit_code = pwd_fsh();
+        free(commands);  /*Libère la mémoire allouée pour commands*/
+        return last_exit_code;
+    }
+
+    else if(strcmp(commands[0],"exit")==0){ /*On entre la commande exit*/
+        if(commands[1]!=NULL){
+            if(commands[2]!=NULL){
+                write(STDOUT_FILENO, "Trop d'arguments\n", 17);
+                free(commands);
+                last_exit_code = 1;
+                return 1;
+            } else if(strcmp(commands[1],"0")!=0 && atoi(commands[1])==0){ /*On entre un argument qui n'est pas un entier*/
+                write(STDOUT_FILENO, "Mauvais argument\n", 17);
+                free(commands);
+                last_exit_code = 1;
+                return 1;
+            } else {
+                last_exit_code = exit_fsh(atoi(commands[1])); /*On appelle exit avec un argument*/
+                return last_exit_code; /*Normalement jamais atteint*/
+            }
+        }
+        last_exit_code = exit_fsh(last_exit_code);  /*Appelle exit sans argument*/
+        free(commands);  /*Libère la mémoire allouée pour commands*/
+        return last_exit_code; /*Normalement jamais atteint*/
+    }
+
+    else if(strcmp(commands[0],"for")==0){ /*On entre la commande for*/
+        int i=0;
+        while(commands[i+1]!=NULL){i++;} /*Permet d'avoir l'index du dernier mot de l'entrée str*/
+        if(commands[1]==NULL || strlen(commands[1])!=1 || commands[2]==NULL || strcmp(commands[2],"in")!=0 ||
+           commands[3]==NULL || commands[4]==NULL || strcmp(commands[4],"{")!=0 ||
+           commands[5]==NULL || commands[6]==NULL || strcmp(commands[i],"}")!=0) { /*Vérification de l'écriture correcte de la commande for*/
+            write(STDOUT_FILENO, "Commande introuvable\n", 21);
+            free(commands);
+            last_exit_code = 1;
+            return 1;
+        }
+
+        i = 5; /*Premier élément de la boucle*/
+        int n = 0; /*Compteur de la taille pour malloc*/
+        while(commands[i+1]!=NULL){ /*Calcule la taille de malloc*/
+            n = n + strlen(commands[i]) + 1;
+            i++;
+        }
+        char* loopbody = malloc(sizeof(char)*n); /*Va stocker le contenu du corps de la boucle*/
+        *loopbody = '\0';
+        i=5;
+        while(commands[i+1]!=NULL){
+            loopbody = strcat(loopbody,commands[i]); /*Prend chaque élement puis un espace*/
+            loopbody = strcat(loopbody," ");
+            i++;
+        }
+        last_exit_code = for_fsh(commands[1], commands[3], loopbody);
+        free(commands);  /*Libère la mémoire allouée pour commands*/
+        free(loopbody);  /*Libère la mémoire allouée pour loopbody*/
+        return last_exit_code;
+    }
+    else{
+        switch(fork()){ /*On duplique le processus courant pour utiliser execvp*/
+            case -1 : perror("fork");
+                free(commands);
+                last_exit_code = 1;
+                return 1; /*Cas d'erreur de fork*/
+            case 0 : int st = execvp(commands[0], commands); /*Processus fils : execvp prend le contrôle du processus ou renvoie -1 en cas d'echec*/
+                if(st == -1){ /*En cas d'échec , termine le processus*/
+                    perror("execvp");
+                    free(commands);
+                    exit_fsh(1);
+                }
+                break;
+            default : /*Processus père*/
+                int status;
+                wait(&status); /*Attend que son processus enfant finisse avant de continuer*/
+                free(commands);
+                last_exit_code = WEXITSTATUS(status);
+                return(last_exit_code);
+        }
+    }
+    free(commands);
+    last_exit_code = 1;
+    return 1; /*Jamais atteint , permet d'alléger les warnings*/
+}
