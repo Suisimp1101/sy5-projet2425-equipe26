@@ -81,34 +81,43 @@ int exit_fsh(int val){
 
 /*for_fsh file rep cmd_line applique cmd_line à tout le répertoire rep selon son indicateur file puis renvoie 0 en cas de réussite ou son nombre d'échecs*/
 int for_fsh (char* file, char* rep, char* cmd_line){
-    char* copy = malloc(sizeof(char)*strlen(cmd_line)); /*Copie pour continuer à utiliser cmd_line*/
-    copy = strcpy(copy,cmd_line);
-    char** search = stringSeparator(copy," ");
-    char* searchfile = malloc(sizeof(char)*(strlen(rep)+1)); /*Exemple d'élement à remplacer*/
-    *searchfile = '\0';
-    searchfile = strcat(searchfile,"$");
-    searchfile = strcat(searchfile,file);
-    int i=0;
-    while(strcmp(search[i],searchfile)!=0 && search[i]!=NULL){ /*Trouve l'indice à remplacer ou -1 si il ne s'y trouve pas (permet de gagner du temps)*/
-        if(search[i+1]==NULL){i=-1;break;}
-        i++;
+    if (!file || !rep || !cmd_line) return 1;
+
+    char* searchfile = malloc(strlen(file) + 2);
+    if (!searchfile) {
+        perror("malloc");
+        return 1;
     }
+    sprintf(searchfile, "$%s", file);
+
     DIR *d = opendir(rep);
     if (d == NULL){     /*cas où l'ouverture du dossier n'a pas marché*/
         perror("opendir");
+        free(searchfile);
         return 1;
     }
     struct dirent *curr_file;
     int compt = 0;
-    while((curr_file = readdir(d)) != NULL){
-        if(*(curr_file->d_name)!='.'){  /*Si ce n'est pas un fichier caché*/
-            if(i==-1){ /*Si on a rien à remplacer*/
-                compt = compt + commandfinder(strcpy(copy,cmd_line));
-            } else {
-                compt = compt + commandfinder(concatCommand(search,curr_file->d_name,i,rep)); /*Crée la nouvelle commande (remplacée) et l'applique*/
+    while ((curr_file = readdir(d)) != NULL){
+        if (curr_file->d_name[0]!='.'){  /*Si ce n'est pas un fichier caché*/
+            char* full_path = malloc(strlen(rep) + strlen(curr_file->d_name) + 2); /* rep/ + d_name + \0 */
+            if (!full_path) {
+                perror("malloc");
+                continue;
             }
+            sprintf(full_path, "%s/%s", rep, curr_file->d_name);
+            
+            char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  /*Remplace toutes les occurrences de "$file" par le chemin relatif complet*/
+            free(full_path);
+            if (!modified_cmd) {
+                perror("replaceAllOccurrences");
+                continue;
+            }
+            compt += commandfinder(modified_cmd); /*applique la nouvelle commande*/
+            free(modified_cmd);
         }
     }
+    free(searchfile);
     closedir(d);
     return compt;
 }

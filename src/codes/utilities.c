@@ -55,26 +55,84 @@ char** stringSeparator (char* s,const char* sep){
     return res;
 }
 
-/*Fonction format_prompt : Met en forme le prompt selon les indications des consignes*/
-void format_prompt(char *formatted_prompt) {
+/*Fonction replaceAllOccurences str to_replace replacement : remplace toutes les occurences de to_replace dans str par replaceament*/
+char* replaceAllOccurrences(const char* str, const char* to_replace, const char* replacement) {
+    size_t len_str = strlen(str);
+    size_t len_to_replace = strlen(to_replace);
+    size_t len_replacement = strlen(replacement);
+
+
+    /*Compte les occurrences de to_replace*/
+    int count = 0;
+    const char* tmp = str;
+    while ((tmp = strstr(tmp, to_replace)) != NULL) {
+        count++;
+        tmp += len_to_replace;
+    }
+
+
+    /*Calcule la taille de la nouvelle chaîne*/
+    size_t new_len = len_str + count * (len_replacement - len_to_replace) + 1;
+    char* result = malloc(new_len);
+    if (!result) return NULL;
+
+
+    /*Remplace les occurrences*/
+    char* dest = result;
+    const char* src = str;
+    while ((tmp = strstr(src, to_replace)) != NULL) {
+        size_t len_front = tmp - src;
+        strncpy(dest, src, len_front);
+        dest += len_front;
+        strcpy(dest, replacement);
+        dest += len_replacement;
+        src = tmp + len_to_replace;
+    }
+    strcpy(dest, src); /*Copie la fin de la chaîne*/
+    return result;
+}
+
+/*Fonction get_code_length code : renvoie le nombre de chiffres dans code*/
+int get_code_length(int code) {
+    if (code == 0) {
+        return 1; // Le code de retour 0 a 1 chiffre
+    }
+
+    int length = 0;
+    while (code != 0) {
+        code /= 10;
+        length++;
+    }
+    return length;
+}
+
+/*Fonction format_prompt formatted_prompt : Met en forme formatted_prompt selon les indications des consignes*/
+char *format_prompt(int last_exit_code) {
+    char *formatted_prompt = malloc(PROMPT_MAX_LENGTH + BUFFER_SIZE);
+    if(formatted_prompt == NULL){
+    	perror("malloc");
+	return NULL;
+    }
     char cwd[BUFFER_SIZE];
     if (getcwd(cwd, sizeof(cwd)) == NULL) {
         perror("getcwd");
-        return;
+        free(formatted_prompt);
+	return NULL;
     }
     // Changement de la couleur en fonction du code de retour
     const char *status_color = (last_exit_code == 0) ? "\033[32m" : "\033[91m";
 
     //Calcul de la longueur du last_exit_code
-    int code_length = snprintf(NULL, 0, "%d", last_exit_code);
+    int code_length = get_code_length(last_exit_code);
 
     char status[code_length + 1];
     snprintf(status, sizeof(status), "%d", last_exit_code);
     // Troncature du répertoire courant
     char truncated_cwd[BUFFER_SIZE];
     size_t cwd_length = strlen(cwd);
-    if (cwd_length > (size_t)(PROMPT_MAX_LENGTH - code_length + 4)) { // "[0]" ou "[1544545]", et "$ "
-        snprintf(truncated_cwd, sizeof(truncated_cwd), "...%s", cwd + cwd_length - (PROMPT_MAX_LENGTH - 8)); // pour les "..."
+    size_t available_size = PROMPT_MAX_LENGTH - code_length - 4;
+    if (cwd_length > available_size) { // "[0]" ou "[1544545]", et "$ "
+        snprintf(truncated_cwd, sizeof(truncated_cwd), "...%s", cwd + cwd_length - available_size + 3); // pour les "..."
     } else {
         snprintf(truncated_cwd, sizeof(truncated_cwd), "%s", cwd);
     }
@@ -87,6 +145,7 @@ void format_prompt(char *formatted_prompt) {
             status,
             truncated_cwd
     );
+    return formatted_prompt;
 }
 
 /* GESTION D'ENTREE */
@@ -101,13 +160,14 @@ int commandfinder (char* str){
     }
     if(strcmp(commands[0],"ftype")==0){ /*On entre la commande ftype*/
         if(commands[1]==NULL){ /*Il n y a pas de deuxième mot*/
-            write(STDOUT_FILENO, "Manque d'arguments\n", 19);
+            errno = EINVAL; /* Argument invalide */
+            perror("ftype");
             free(commands);
             last_exit_code = 1;
             return 1;
         }else if(commands[2]!=NULL){ /*Il y a plus de mots que demandé*/
-            write(STDOUT_FILENO, "Trop d'arguments\n", 17);
-            free(commands);
+            errno = E2BIG; /* Trop d'arguments */
+            perror("ftype");
             last_exit_code = 1;
             return 1;
         }
@@ -118,7 +178,8 @@ int commandfinder (char* str){
 
     else if(strcmp(commands[0],"cd")==0){ /*On entre la commande cd*/
         if(commands[1]!=NULL && commands[2]!=NULL){
-            write(STDOUT_FILENO, "Trop d'arguments\n", 17);
+            errno = E2BIG; /* Trop d'arguments */
+            perror("cd");
             free(commands);
             last_exit_code = 1;
             return 1;
@@ -130,7 +191,8 @@ int commandfinder (char* str){
 
     else if(strcmp(commands[0],"pwd")==0){ /*On entre la commande pwd*/
         if(commands[1]!=NULL){
-            write(STDOUT_FILENO, "Trop d'arguments\n", 17);
+            errno = EINVAL; /* Argument invalide */
+            perror("pwd");
             free(commands);
             last_exit_code = 1;
             return 1;
@@ -143,12 +205,14 @@ int commandfinder (char* str){
     else if(strcmp(commands[0],"exit")==0){ /*On entre la commande exit*/
         if(commands[1]!=NULL){
             if(commands[2]!=NULL){
-                write(STDOUT_FILENO, "Trop d'arguments\n", 17);
+                errno = E2BIG; /* Trop d'arguments */
+                perror("exit");
                 free(commands);
                 last_exit_code = 1;
                 return 1;
             } else if(strcmp(commands[1],"0")!=0 && atoi(commands[1])==0){ /*On entre un argument qui n'est pas un entier*/
-                write(STDOUT_FILENO, "Mauvais argument\n", 17);
+                errno = EINVAL; /* Argument invalide */
+                perror("exit");
                 free(commands);
                 last_exit_code = 1;
                 return 1;
