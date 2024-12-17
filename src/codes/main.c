@@ -17,14 +17,19 @@ int main() {
     while (1) {
         char *formatted_prompt = format_prompt(last_exit_code); /*Modification du prompt pour être bien affiché*/
         if(formatted_prompt == NULL){
-		fprintf(stderr, "Erreur allocation");
-		exit(EXIT_FAILURE);
-	}
-	char *input = readline(formatted_prompt); /*Demande d'input et affichage du prompt*/
+            fprintf(stderr, "Erreur allocation");
+            exit(EXIT_FAILURE);
+        }
+        char *input = readline(formatted_prompt); /*Demande d'input et affichage du prompt*/
         free(formatted_prompt);
-	add_history(input); /*Ajout de l'input dans l'historique pour pouvoir utiliser les flèches*/
+        add_history(input); /*Ajout de l'input dans l'historique pour pouvoir utiliser les flèches*/
         if(input == NULL){exit_fsh(last_exit_code);} /*Vérification du CTRL+D*/
-        last_exit_code = commandfinder(input); /*Gestion de l'input*/
+        char **cmds = stringSeparator(input,";"); /*Sépare les commandes à executer*/
+        int i = 0;
+        while(cmds[i]!=NULL){ /*Execute chaque commande une par une*/
+            last_exit_code = commandfinder(cmds[i]); /*Gestion de l'input*/
+            i++;
+        }
         free(input); /* Libération de la mémoire allouée par readline */
     }
 
