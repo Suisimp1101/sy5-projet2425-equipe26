@@ -14,6 +14,10 @@ int main() {
     rl_outstream = stderr;
     int last_exit_code = 0;
 
+    int saved_stdin = dup(STDIN_FILENO);
+    int saved_stdout = dup(STDOUT_FILENO);
+    int saved_stderr = dup(STDERR_FILENO);
+
     while (1) {
         char *formatted_prompt = format_prompt(last_exit_code); /*Modification du prompt pour être bien affiché*/
         if(formatted_prompt == NULL){
@@ -28,10 +32,20 @@ int main() {
         int i = 0;
         while(cmds[i]!=NULL){ /*Execute chaque commande une par une*/
             last_exit_code = commandfinder(cmds[i]); /*Gestion de l'input*/
+            if (dup2(saved_stdin, STDIN_FILENO) == -1 || 
+            dup2(saved_stdout, STDOUT_FILENO) == -1 || 
+            dup2(saved_stderr, STDERR_FILENO) == -1) {
+                perror("dup2");
+                exit(EXIT_FAILURE);
+            }
             i++;
         }
         free(input); /* Libération de la mémoire allouée par readline */
     }
+    
+    close(saved_stdin);
+    close(saved_stdout);
+    close(saved_stderr);
 
     return last_exit_code;
 }
