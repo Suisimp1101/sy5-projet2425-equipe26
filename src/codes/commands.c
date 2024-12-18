@@ -113,7 +113,8 @@ int for_fsh (char* file, char* rep, char* cmd_line){
                 perror("replaceAllOccurrences");
                 continue;
             }
-            compt += commandfinder(modified_cmd); /*applique la nouvelle commande*/
+
+            compt += commandExec(modified_cmd); /*applique la nouvelle commande*/
             free(modified_cmd);
         }
     }
