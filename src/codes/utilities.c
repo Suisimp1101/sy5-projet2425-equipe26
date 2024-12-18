@@ -418,3 +418,54 @@ int commandfinder (char* str){
     last_exit_code = 1;
     return 1; /*Jamais atteint , permet d'alléger les warnings*/
 }
+
+/*commandExec input permet de séparer l'entrée input de l'utilisateur par rapport aux ';' présents tout en ignorant les ';' présents entre accolade 
+car ils font partie d'une commande qui sera exécutée plus tard avec laquelle la fonction sera rappelée*/
+int commandExec (char* input) {
+    int saved_stdin = dup(STDIN_FILENO); /*Sauvegarde des descripteurs pour les remettre après redirection*/
+    int saved_stdout = dup(STDOUT_FILENO);
+    int saved_stderr = dup(STDERR_FILENO);
+    int last_exit_code = 0; /*Valeur renvoyée*/
+    char *copy = malloc (sizeof(char)*strlen(input)); /*Copie de l'input pour pouvoir s'en servir*/
+    strcpy (copy,input);
+    char **cmds = stringSeparator(copy," "); /*Sépare les commandes à executer*/
+    int i = 0; /*Commande qui sert dans la recherche de la taille de la commande*/
+    int compt = 0; /*Sert à voir si les accolades sont ouvertes ou pas pour savoir si on est dans une commande ou pas*/
+    int n = 0; /*Taille du malloc*/
+    int ibis = 0; /*Deuxième compteur qui sert lors de la réecriture de la commande*/
+    while(cmds[i]!=NULL){ /*Execute chaque commande une par une*/
+        while(cmds[i] != NULL && ((compt>0) || (strcmp(cmds[i],";"))!=0) ) { /*Tant qu'il y a encore des mots et que le point-virgules fait partie d'une commande*/
+            if (strcmp(cmds[i],"{")==0) {compt++;} /*On compte les accolades ouvrantes et fermantes pour savoir si la commande est finie ou pas encore*/
+            if (strcmp(cmds[i],"}")==0) {compt--;} /*Trop d'accolades fermantes est une erreur de syntaxe*/
+            n = n + strlen(cmds[i]) + 1;
+            i++;
+        }
+        char* commande = malloc (sizeof(char)*n); /*Permet de vider la chaîne à chaque passage tout en ayant la bonne taille*/
+        *commande = '\0';
+        n = 0;
+        compt = 0;
+        while(cmds[ibis] != NULL && ((compt>0) || (strcmp(cmds[ibis],";"))!=0) ) { /*Tant qu'il y a encore des mots ou que le point-virgules fait partie d'une commande*/
+            if (strcmp(cmds[ibis],"{")==0) {compt++;}
+            if (strcmp(cmds[ibis],"}")==0) {compt--;}
+            commande = strcat(commande,cmds[ibis]); /*Ecrit la commande en ajoutant un espace entre chaque mot*/
+            commande = strcat(commande," ");
+            ibis++;
+        }
+        last_exit_code = commandfinder(commande); /*Gestion de l'input*/
+        if (dup2(saved_stdin, STDIN_FILENO) == -1 || /*On remet les descripteur tels qu'ils étaient avant l'appel avec une gestion d'erreur*/
+        dup2(saved_stdout, STDOUT_FILENO) == -1 || 
+        dup2(saved_stderr, STDERR_FILENO) == -1) {
+            perror("dup2");
+            exit(EXIT_FAILURE);
+        }
+        free(commande); /*On libère la commande qui vient d'être faite avant de malloc une nouvelle commande*/
+        compt=0;
+        if (cmds[i]!=NULL) { i++;ibis++; } /*Permet de sauter les ';' qu'on n'utilise pas dans les commandes*/
+    }
+    free(cmds); /*Faire un deepfree*/
+    free(copy);
+    close(saved_stdin);
+    close(saved_stdout);
+    close(saved_stderr);
+    return last_exit_code;
+}
