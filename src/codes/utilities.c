@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/wait.h>
+#include <fcntl.h>
 #include "commands.h"
 
 #define BUFFER_SIZE 4096
@@ -111,13 +112,13 @@ char *format_prompt(int last_exit_code) {
     char *formatted_prompt = malloc(PROMPT_MAX_LENGTH + BUFFER_SIZE);
     if(formatted_prompt == NULL){
     	perror("malloc");
-	return NULL;
+	    return NULL;
     }
     char cwd[BUFFER_SIZE];
     if (getcwd(cwd, sizeof(cwd)) == NULL) {
         perror("getcwd");
         free(formatted_prompt);
-	return NULL;
+	    return NULL;
     }
     // Changement de la couleur en fonction du code de retour
     const char *status_color = (last_exit_code == 0) ? "\033[32m" : "\033[91m";
@@ -148,6 +149,134 @@ char *format_prompt(int last_exit_code) {
     return formatted_prompt;
 }
 
+/*Fonction contains_redirection commands : renvoie 1 si commands contient une redirection*/
+int contains_redirection(char **commands) {
+   for (int i = 0; commands[i] != NULL; i++) {
+       if (strcmp(commands[i], "<") == 0 ||
+           strcmp(commands[i], ">") == 0 ||
+           strcmp(commands[i], ">|") == 0 ||
+           strcmp(commands[i], ">>") == 0 ||
+           strcmp(commands[i], "2>") == 0 ||
+           strcmp(commands[i], "2>|") == 0 ||
+           strcmp(commands[i], "2>>") == 0) {
+           return 1;
+       }
+   }
+   return 0;
+}
+
+/*Fonction handle_redirections commands : redirige les entrées et sorties en fonction de commands puis renvoie 0 si on peut exécuter*/
+int handle_redirections(char **commands) {
+    for (int i = 0; commands[i] != NULL; i++) {
+        /*Redirection d'entrée : CMD < FIC*/
+        if (strcmp(commands[i], "<") == 0) {
+            if (commands[i + 1] == NULL) {/*Vérifie si le fichier est spécifié*/
+                fprintf(stderr, "Erreur : redirection d'entrée sans fichier.\n");
+                return -1;
+            }
+            int fd = open(commands[i + 1], O_RDONLY);
+            if (fd == -1) {
+                perror("open");
+                return -1;
+            }
+            dup2(fd, STDIN_FILENO);/*Redirige l'entrée*/
+            close(fd);
+            commands[i] = NULL;/*Supprime le reste pour execvp*/
+        }
+        /*Redirection de sortie sans écrasement : CMD > FIC*/
+        else if (strcmp(commands[i], ">") == 0) {
+            if (commands[i + 1] == NULL) {/*Vérifie si le fichier est spécifié*/
+                fprintf(stderr, "Erreur : redirection de sortie sans fichier.\n");
+                return -1;
+            }
+            int fd = open(commands[i + 1], O_WRONLY | O_CREAT | O_EXCL, 0666);
+            if (fd == -1) {
+                perror("open");
+                return -1;
+            }
+            dup2(fd, STDOUT_FILENO);/*Redirige la sortie*/
+            close(fd);
+            commands[i] = NULL;
+        }
+        /*Redirection de sortie avec écrasement forcé : CMD >| FIC*/
+        else if (strcmp(commands[i], ">|") == 0) {
+            if (commands[i + 1] == NULL) {/*Vérifie si le fichier est spécifié*/
+                fprintf(stderr, "Erreur : redirection de sortie avec écrasement sans fichier.\n");
+                return -1;
+            }
+            int fd = open(commands[i + 1], O_WRONLY | O_CREAT | O_TRUNC, 0666);
+            if (fd == -1) {
+                perror("open");
+                return -1;
+            }
+            dup2(fd, STDOUT_FILENO);/*Redirige la sortie*/
+            close(fd);
+            commands[i] = NULL;
+        }
+        /*Redirection de sortie en concaténation : CMD >> FIC*/
+        else if (strcmp(commands[i], ">>") == 0) {
+            if (commands[i + 1] == NULL) {/*Vérifie si le fichier est spécifié*/
+                fprintf(stderr, "Erreur : redirection de sortie en concaténation sans fichier.\n");
+                return -1;
+            }
+            int fd = open(commands[i + 1], O_WRONLY | O_CREAT | O_APPEND, 0666);
+            if (fd == -1) {
+                perror("open");
+                return -1;
+            }
+            dup2(fd, STDOUT_FILENO);/*Redirige la sortie*/
+            close(fd);
+            commands[i] = NULL;
+        }
+        /*Redirection d'erreur sans écrasement : CMD 2> FIC*/
+        else if (strcmp(commands[i], "2>") == 0) {
+            if (commands[i + 1] == NULL) {/*Vérifie si le fichier est spécifié*/
+                fprintf(stderr, "Erreur : redirection d'erreur sans fichier.\n");
+                return -1;
+            }
+            int fd = open(commands[i + 1], O_WRONLY | O_CREAT | O_EXCL, 0666);
+            if (fd == -1) {
+                perror("open");
+                return -1;
+            }
+            dup2(fd, STDERR_FILENO);/*Redirige l'erreur*/
+            close(fd);
+            commands[i] = NULL;
+        }
+        /*Redirection d'erreur avec écrasement forcé : CMD 2>| FIC*/
+        else if (strcmp(commands[i], "2>|") == 0) {
+            if (commands[i + 1] == NULL) {/*Vérifie si le fichier est spécifié*/
+                fprintf(stderr, "Erreur : redirection d'erreur avec écrasement sans fichier.\n");
+                return -1;
+            }
+            int fd = open(commands[i + 1], O_WRONLY | O_CREAT | O_TRUNC, 0666);
+            if (fd == -1) {
+                perror("open");
+                return -1;
+            }
+            dup2(fd, STDERR_FILENO);/*Redirige l'erreur*/
+            close(fd);
+            commands[i] = NULL;
+        }
+        /*Redirection d'erreur en concaténation : CMD 2>> FIC*/
+        else if (strcmp(commands[i], "2>>") == 0) {
+            if (commands[i + 1] == NULL) {/*Vérifie si le fichier est spécifié*/
+                fprintf(stderr, "Erreur : redirection d'erreur en concaténation sans fichier.\n");
+                return -1;
+            }
+            int fd = open(commands[i + 1], O_WRONLY | O_CREAT | O_APPEND, 0666);
+            if (fd == -1) {
+                perror("open");
+                return -1;
+            }
+            dup2(fd, STDERR_FILENO);/*Redirige l'erreur*/
+            close(fd);
+            commands[i] = NULL;
+        }
+    }
+    return 0;/*Tout est correct, prêt à exécuter la commande*/
+}
+
 /* GESTION D'ENTREE */
 
 /*commandfinder str interprète l'entrée str saisi par l'utilisateur et appelle la fonction correspondante
@@ -158,6 +287,11 @@ int commandfinder (char* str){
         free(commands);
         return last_exit_code;
     }
+
+    if (contains_redirection(commands)) {
+        if(handle_redirections(commands)==-1){return 1;}
+    }
+
     if(strcmp(commands[0],"ftype")==0){ /*On entre la commande ftype*/
         if(commands[1]==NULL){ /*Il n y a pas de deuxième mot*/
             errno = EINVAL; /* Argument invalide */
@@ -169,6 +303,7 @@ int commandfinder (char* str){
             errno = E2BIG; /* Trop d'arguments */
             perror("ftype");
             last_exit_code = 1;
+            free(commands);
             return 1;
         }
         last_exit_code = ftype_fsh(commands[1]);
@@ -218,6 +353,7 @@ int commandfinder (char* str){
                 return 1;
             } else {
                 last_exit_code = exit_fsh(atoi(commands[1])); /*On appelle exit avec un argument*/
+                free(commands);  /*Libère la mémoire allouée pour commands*/
                 return last_exit_code; /*Normalement jamais atteint*/
             }
         }
