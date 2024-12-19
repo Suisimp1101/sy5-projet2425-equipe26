@@ -79,36 +79,342 @@ int exit_fsh(int val){
 
 /* FOR */
 
-/*for_fsh file rep cmd_line applique cmd_line à tout le répertoire rep selon son indicateur file puis renvoie 0 en cas de réussite ou son nombre d'échecs*/
-int for_fsh (char* file, char* rep, char* cmd_line){
-    char* copy = malloc(sizeof(char)*strlen(cmd_line)); /*Copie pour continuer à utiliser cmd_line*/
-    copy = strcpy(copy,cmd_line);
-    char** search = stringSeparator(copy," ");
-    char* searchfile = malloc(sizeof(char)*(strlen(rep)+1)); /*Exemple d'élement à remplacer*/
-    *searchfile = '\0';
-    searchfile = strcat(searchfile,"$");
-    searchfile = strcat(searchfile,file);
-    int i=0;
-    while(strcmp(search[i],searchfile)!=0 && search[i]!=NULL){ /*Trouve l'indice à remplacer ou -1 si il ne s'y trouve pas (permet de gagner du temps)*/
-        if(search[i+1]==NULL){i=-1;break;}
-        i++;
+int aux_for(char* rep, char* curr_file, char* cmd_line, char* searchfile, int* opt, char* param_e, char* param_t){
+    int cpt = 0;
+    if(opt[0] == 0){    /*pas de -A*/
+        if(opt[2] == 1){    /*-e*/
+            if(opt[3] == 1){    /*-t*/
+                if (curr_file[0]!='.' && get_ext(curr_file,param_e) == 0 && is_type(curr_file,param_t) == 0){     /*cas: -e et -t*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2);  /* rep / + d_name + \0 */
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);    /*Remplace toutes les occurences de "$file" par le chemin relatif complet*/
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd);   /*applique la nouvelle commande*/
+                    free(modified_cmd);
+                }
+            }else{      /*pas de -t*/
+                if (curr_file[0]!='.' && get_ext(curr_file,param_e) == 0){       /*cas: -e*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }
+        }else{      /*pas de -e*/
+            if(opt[3] == 1){    /*-t*/
+                if (curr_file[0]!='.' && is_type(curr_file,param_t) == 0){   /*cas: -t*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }else{      /*pas de -t*/
+                if (curr_file[0]!='.'){     /*cas: pas d'options*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }
+        }
+    }else{  /*-A*/
+        if(opt[2] == 1){    /*-e*/
+            if(opt[3] == 1){    /*-t*/
+                if((strcmp(curr_file,".") != 0 && (curr_file[0] != '.' || (curr_file[0]=='.' && curr_file[1] != '.'))) && get_ext(curr_file,param_e) == 0 && is_type(curr_file,param_t) == 0){     /*cas: -A, -e et -t*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }else{      /*pas de -t*/
+                if((strcmp(curr_file,".") != 0 && (curr_file[0] != '.' || (curr_file[0]=='.' && curr_file[1] != '.'))) && get_ext(curr_file,param_e) == 0){       /*cas: -A et -e*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }
+        }else{      /*pas de -e*/
+            if(opt[3] == 1){    /*-t*/
+                if((strcmp(curr_file,".") != 0 && (curr_file[0] != '.' || (curr_file[0]=='.' && curr_file[1] != '.'))) && is_type(curr_file,param_t) == 0){   /*cas: -A et -t*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }else{      /*pas de -t*/
+                if(strcmp(curr_file,".") != 0 && (curr_file[0] != '.' || (curr_file[0]=='.' && curr_file[1] != '.'))){/*cas: -A*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2);  
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }
+        }
     }
-    DIR *d = opendir(rep);
+    return cpt;
+}
+
+/*for_fsh file rep cmd_line applique cmd_line à tout le répertoire rep selon son tableau d'options et son indicateur file puis renvoie 0 en cas de réussite ou son nombre d'échecs*/
+int for_fsh (char* file, char* rep, char* cmd_line, char** options){
+    if (!file || !rep || !cmd_line) return 1;
+
+    char* searchfile = malloc(strlen(file) + 2);
+    if (!searchfile) {
+        perror("malloc");
+        return 1;
+    }
+    sprintf(searchfile, "$%s", file);
+
+    int* opt = malloc(sizeof(int)*4);   /*tableau d'entiers indiquant la présence ou non d'options*/
+    for(int i = 0; i < 4; i++){
+        opt[i] = 0;
+    }
+    char* param_e = malloc(sizeof(char*));        /*paramètre EXT de l'option -e*/
+    char* param_t = malloc(sizeof(char*));        /*paramètre de l'option -t*/
+    int i = 0;
+    int len_opt = 0;            /*compteur d'options dans le tableau options*/
+    while(options[len_opt] != NULL){
+        len_opt++;
+    }
+    while(i< len_opt){   /*met les valeurs du tableau à 1 selon si l'option correspondant est présent ou non*/
+        if(options[i][0] == '-' && options[i][1] == 'A'){       /*i=0 : "-A", i=1 : "-r", i=2 : "-e", i=3 : "-t"*/
+            opt[0] = 1;
+            i++;
+        }
+        else if(options[i][0] == '-' && options[i][1] == 'r'){
+            opt[1] = 1;
+            i++;
+        }
+        else if(options[i][0] == '-' && options[i][1] == 'e'){
+            opt[2] = 1;
+            param_e = options[i+1];
+            i++;         /* on saute les paramètres des options -e et -t*/
+        }
+        else if(options[i][0] == '-' && options[i][1] == 't'){
+            opt[3] = 1;
+            param_t = options[i+1];
+            i++;
+        }else{          /*ignore les paramètres de -e et -t*/
+            i++;
+        }
+    }
+    DIR *d ;
+    char buffer[BUFFER_SIZE];       /*stocke le répertoire actuel pour y revenir à la fin de l'exécution*/
+    char *tmp = (char *) malloc(strlen(getcwd(buffer, BUFFER_SIZE)) + 1);
+    strcpy(tmp, getcwd(buffer, BUFFER_SIZE));    
+    if(opt[1] == 1){            /*cas où il y a le paramètre -r*/
+        cd_fsh(rep);
+        d = opendir(".");
+    }else{      
+        d = opendir(rep);       /*cas où il n'y a pas le paramètre -r*/
+    }
     if (d == NULL){     /*cas où l'ouverture du dossier n'a pas marché*/
         perror("opendir");
+        free(searchfile);
         return 1;
     }
     struct dirent *curr_file;
     int compt = 0;
-    while((curr_file = readdir(d)) != NULL){
-        if(*(curr_file->d_name)!='.'){  /*Si ce n'est pas un fichier caché*/
-            if(i==-1){ /*Si on a rien à remplacer*/
-                compt = compt + commandfinder(strcpy(copy,cmd_line));
-            } else {
-                compt = compt + commandfinder(concatCommand(search,curr_file->d_name,i,rep)); /*Crée la nouvelle commande (remplacée) et l'applique*/
-            }
+    while ((curr_file = readdir(d)) != NULL){
+        compt = compt + aux_for(rep,curr_file->d_name,cmd_line,searchfile,opt,param_e,param_t);
+        if(opt[1] == 1 && is_type(curr_file->d_name,"d") == 0 && curr_file->d_name[0] != '.'){  /*applique for récursivement en présence de -r*/
+            cd_fsh(curr_file->d_name);  
+            for_fsh(file,".",cmd_line,options);
+            cd_fsh("..");
         }
     }
+    cd_fsh(tmp);    /*revient dans le répertoire initial*/
+    free(tmp);
+    free(searchfile);
     closedir(d);
+    free(opt);
     return compt;
 }
+
+/*if_fsh commands permet d'interpréter la commande séparée mot par mot commands et d'agir en conséquence du résultat d'un test*/
+int if_fsh (char** commands) {
+    char* ifBrace = malloc (sizeof(char)); /*Initialise une variable qui ne sera peut-être pas initialisée après*/
+    *ifBrace = '\0';
+    int i = 0;
+    int containselse = 0; /*Booléen qui permet de savoir si un else est présent*/
+    while(commands[i+1]!=NULL){i++;} /*Permet de parcourir la commande depuis la fin*/
+    if (strcmp(commands[i],"}")!=0){ /*Vérifie si la syntaxe finie bien par '}*/
+        write(STDOUT_FILENO, "Commande introuvable\n", 21);
+        free(ifBrace);
+        return 1;
+    }
+    int j = i-1;
+    int compt = 1;
+    int n = 0;
+    while( j!=0 && ((compt!=1) || (strcmp(commands[j],"{"))!=0) ) { /*Lit à partir de la fin pour trouver la taille de la commande entre accolades*/
+        if (strcmp(commands[j],"}")==0) {compt++;} /*On compte les accolades ouvrantes et fermantes pour savoir si la commande est finie ou pas encore*/
+        if (strcmp(commands[j],"{")==0) {compt--;} /*Trop d'accolades fermantes est une erreur de syntaxe*/
+        n = n + strlen(commands[j]) + 1;
+        j--;
+    }
+    if (j==0){ /*Si la boucle finit par le if alors l'accolade n'est pas fermée*/
+        write(STDOUT_FILENO, "Commande introuvable\n", 21);
+        free(ifBrace);
+        return 1;
+    }
+    char* lastBrace = malloc (sizeof(char)*(n+1));
+    *lastBrace = '\0';
+    compt = 1;
+    int jbis = i-1;
+    while( jbis!=0 && ((compt!=1) || (strcmp(commands[jbis],"{"))!=0) ) { /*Rempli le mot lastBrace avec le contenu de la dernière accolade*/
+        if (strcmp(commands[jbis],"}")==0) {compt++;}
+        if (strcmp(commands[jbis],"{")==0) {compt--;}
+        lastBrace = strcat(lastBrace,revstr(commands[jbis])); /*Ecrit à l'envers la commande en ajoutant un espace entre chaque mot*/
+        lastBrace = strcat(lastBrace," ");
+        jbis--;
+    }
+    revstr(lastBrace); /*Remet à l'endroit la commande*/
+    if (strcmp(commands[j-1],"else")==0){ /*Si il y a un else*/
+        containselse = 1;
+        jbis = jbis-2; /*On passe directement à l'accolade avant le else*/
+        j = j-2;
+        if(strcmp(commands[j],"}")!=0){ /*Vérifie la syntaxe*/
+            write(STDOUT_FILENO, "Commande introuvable\n", 21);
+            free(lastBrace);
+            free(ifBrace);
+            return 1;
+        }
+        compt = 1;
+        n = 0;
+        jbis--; /*On passe au contenu de l'accolade*/
+        j--;
+        while( j!=0 && ((compt!=1) || (strcmp(commands[j],"{"))!=0) ) {
+            if (strcmp(commands[j],"}")==0) {compt++;} /*On compte les accolades ouvrantes et fermantes pour savoir si la commande est finie ou pas encore*/
+            if (strcmp(commands[j],"{")==0) {compt--;} /*Trop d'accolades fermantes est une erreur de syntaxe*/
+            n = n + strlen(commands[j]) + 1;
+            j--;
+        }
+        if (j==0){
+            write(STDOUT_FILENO, "Commande introuvable\n", 21);
+            free(lastBrace);
+            free(ifBrace);
+            return 1;
+        }
+        ifBrace = malloc (sizeof(char)*(n+1));
+        *ifBrace = '\0';
+        compt = 1;
+        while( jbis!=0 && ((compt!=1) || (strcmp(commands[jbis],"{"))!=0) ) {
+            if (strcmp(commands[jbis],"}")==0) {compt++;}
+            if (strcmp(commands[jbis],"{")==0) {compt--;}
+            ifBrace = strcat(ifBrace,revstr(commands[jbis])); /*Ecrit la commande en ajoutant un espace entre chaque mot*/
+            ifBrace = strcat(ifBrace," ");
+            jbis--;
+        }
+        revstr(ifBrace);
+    }
+    compt = 1;
+    n = 0;
+    j--;
+    while( j!=0 ) {
+        n = n + strlen(commands[j]) + 1;
+        j--;
+    }
+    char* test = malloc (sizeof(char)*(n+1));
+    *test = '\0';
+    compt = 1;
+    jbis--;
+    while( jbis!=0 ) { /*Vérifie le contenu du test*/
+        test = strcat(test,revstr(commands[jbis])); /*Ecrit la commande en ajoutant un espace entre chaque mot*/
+        test = strcat(test," ");
+        jbis--;
+    }
+    revstr(test);
+    int res = 0; /*Résultat à renvoyer*/
+    if (containselse){ /*Si il y a un else*/
+        if(commandExec(test)==0){ /*On vérifie le test*/
+            res = commandExec(ifBrace); /*Prend la boucle du milieu*/
+            free(test); /*Libère la mémoire allouée*/
+            free(lastBrace);
+            free(ifBrace);
+            return res;
+        } else {
+            res = commandExec(lastBrace); /*Prend la dernière boucle (celle du else)*/
+            free(test); /*Libère la mémoire allouée*/
+            free(lastBrace);
+            free(ifBrace);
+            return res;
+        }
+    } else {
+        if(commandExec(test)==0){
+            res = commandExec(lastBrace); /*Il n'y a pas de else alors la dernière boucle est celle du if*/
+            free(test); /*Libère la mémoire allouée*/
+            free(lastBrace);
+            free(ifBrace);
+            return res;
+        } else {
+            free(test); /*Libère la mémoire allouée*/
+            free(lastBrace);
+            free(ifBrace);
+            return res; /*Renvoie 0*/
+        }
+    }
+}
+
