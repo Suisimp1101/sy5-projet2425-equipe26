@@ -1,6 +1,7 @@
 #ifndef UTILITIES_H
 #define UTILITIES_H
 
+char* revstr (char* str);
 char* concatCommand(char** commands , char* replace , int index, char* rep); /*Déclaration des fonctions*/
 char** stringSeparator (char* s,const char* sep);
 char* replaceAllOccurrences(const char* str, const char* to_replace, const char* replacement);

@@ -12,6 +12,23 @@
 
 int last_exit_code = 0;
 
+
+/*revstr str renverse le sens d'une chaîne de caractères str*/
+char* revstr(char *str)  
+{  
+    int i, len, temp;  
+    len = strlen(str);
+       
+    for (i = 0; i < len/2; i++)  /*On inverse les caractères entre le début et la fin donc on ne regarde que la moitié de la chaîne*/
+    {   
+        temp = str[i];  
+        str[i] = str[len - i - 1];  
+        str[len - i - 1] = temp;  
+    }  
+    return str;
+}  
+
+
 /*concatCommand commands replace index renvoie la ligne de commande concaténée selon commands en remplacant l'indice index par replace*/
 char* concatCommand(char** commands , char* replace , int index, char* rep){
     int n = 0; /*Compteur pour la taille du malloc*/
@@ -292,6 +309,12 @@ int commandfinder (char* str){
         if(handle_redirections(commands)==-1){return 1;}
     }
 
+    if(strcmp(commands[0],"if")==0){ /*On entre la commande if*/
+        last_exit_code = if_fsh(commands); /*Gère toute la syntaxe et le résultat de la commande*/
+        free(commands);  /*Libère la mémoire allouée pour commands*/
+        return last_exit_code;
+    }
+
     if(strcmp(commands[0],"ftype")==0){ /*On entre la commande ftype*/
         if(commands[1]==NULL){ /*Il n y a pas de deuxième mot*/
             errno = EINVAL; /* Argument invalide */
@@ -425,9 +448,8 @@ int commandExec (char* input) {
     int saved_stdin = dup(STDIN_FILENO); /*Sauvegarde des descripteurs pour les remettre après redirection*/
     int saved_stdout = dup(STDOUT_FILENO);
     int saved_stderr = dup(STDERR_FILENO);
-    int last_exit_code = 0; /*Valeur renvoyée*/
     char *copy = malloc (sizeof(char)*strlen(input)); /*Copie de l'input pour pouvoir s'en servir*/
-    strcpy (copy,input);
+    strcpy (copy,input);    int last_exit_code = 0; /*Valeur renvoyée*/
     char **cmds = stringSeparator(copy," "); /*Sépare les commandes à executer*/
     int i = 0; /*Commande qui sert dans la recherche de la taille de la commande*/
     int compt = 0; /*Sert à voir si les accolades sont ouvertes ou pas pour savoir si on est dans une commande ou pas*/
