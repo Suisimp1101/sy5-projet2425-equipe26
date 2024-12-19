@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/wait.h>
+#include <sys/stat.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include "commands.h"
 
@@ -164,6 +166,42 @@ char *format_prompt(int last_exit_code) {
             truncated_cwd
     );
     return formatted_prompt;
+}
+
+/*Fonction permettant de déterminer si un fichier comporte l'extension ext et qui est utilisée dans aux_for*/
+int get_ext(char* filename, char* ext){
+    char** res = stringSeparator(filename,".");
+    int i = 0;      /*dernier élément du tableau (supposément l'extension)*/
+    while(res[i+1] != NULL){
+        i++;
+    }
+    if(strcmp(res[i],ext) == 0){
+        return 0;
+    }else{
+        return 1;
+    }
+}
+
+/*Fonction permettant de déterminer si un fichier est du type indiqué par le paramètre type et qui est utilisée dans aux_for et for_fsh*/
+int is_type(char* file, char *type){
+    struct stat info;
+    if (lstat(file,&info) == -1){ /*En cas d'erreur*/
+        printf("%s\n", file);
+        perror("lstat");
+        return 1;
+    }
+    switch(info.st_mode & __S_IFMT){ /*Vérifie le type de fichier*/
+        case __S_IFDIR :  if(strcmp(type,"d") == 0) { return 0;} 
+                        else{return 1;}         
+        case __S_IFREG :  if(strcmp(type,"f") == 0) { return 0;} 
+                        else{return 1;}
+        case __S_IFLNK :  if(strcmp(type,"l") == 0) { return 0;} 
+                        else{return 1;}
+        case __S_IFIFO:   if(strcmp(type,"p") == 0) { return 0;} 
+                        else{return 1;}
+        default : perror("is_type"); 
+                    return 1;
+    }
 }
 
 /*Fonction contains_redirection commands : renvoie 1 si commands contient une redirection*/
@@ -387,31 +425,56 @@ int commandfinder (char* str){
 
     else if(strcmp(commands[0],"for")==0){ /*On entre la commande for*/
         int i=0;
-        while(commands[i+1]!=NULL){i++;} /*Permet d'avoir l'index du dernier mot de l'entrée str*/
-        if(commands[1]==NULL || strlen(commands[1])!=1 || commands[2]==NULL || strcmp(commands[2],"in")!=0 ||
-           commands[3]==NULL || commands[4]==NULL || strcmp(commands[4],"{")!=0 ||
-           commands[5]==NULL || commands[6]==NULL || strcmp(commands[i],"}")!=0) { /*Vérification de l'écriture correcte de la commande for*/
-            write(STDOUT_FILENO, "Commande introuvable\n", 21);
-            free(commands);
-            last_exit_code = 1;
-            return 1;
+        int j=0; /* compteur permettant de détecter l'indice de l'occurence de la boucle for désignée par '{'*/
+        while(commands[i+1]!=NULL){if(strcmp(commands[i],"{") == 0 && j == 0){j=i; i++;} else {i++;}} /*Permet d'avoir l'index du dernier mot de l'entrée str et de l'occurence de l'instruction de la boucle for (première s'il y a plusieurs occurences)*/
+            if(commands[1] == NULL || strlen(commands[1]) != 1 || commands[2] == NULL || strcmp(commands[2],"in") != 0 ||   /*Vérification de l'écriture correcte de la commande for*/
+                commands[3] ==NULL || j == 0 || i-j == 1){
+                    write(STDOUT_FILENO, "Commande introuvable\n", 21);
+                    free(commands);
+                    last_exit_code = 1;
+                    return 1;
+            }
+        int k = 4;
+        while(k<j && commands[k] != NULL){         /*vérification de l'écriture correcte de la commande for avec les options s'il y en a*/
+            if ((strcmp(commands[k],"-A") != 0 && strcmp(commands[k],"-r") != 0 && strcmp(commands[k],"-e") != 0 && strcmp(commands[k],"-t") != 0 ) || 
+            ((strcmp(commands[k],"-e") == 0 || strcmp(commands[k],"-t") ==0) && k == j-1) || strcmp(commands[i],"}") != 0){ 
+                write(STDOUT_FILENO, "Commande introuvable\n", 21);
+                free(commands);
+                last_exit_code = 1;
+                return 1;
+            }else{
+                if ((strcmp(commands[k],"-e") == 0 || strcmp(commands[k],"-t") ==0) && commands[k+1] != NULL) {
+                    k += 2;
+                }else{
+                    k++;
+                }
+            }
+            
         }
-
-        i = 5; /*Premier élément de la boucle*/
-        int n = 0; /*Compteur de la taille pour malloc*/
-        while(commands[i+1]!=NULL){ /*Calcule la taille de malloc*/
+        int cpt_opt = j-3; /*Compteur du nombre d'options présents dans le for pour malloc*/
+        char** options = malloc(sizeof(char*)*cpt_opt);  /*ajoute les options(s'il y en a) et des paramètres(EXT et TYPE) dans un tableau qui sera utilisé dans la fonction for_fsh*/
+        int cpt = 0;
+        for(int i = 4; i < j ; i++){
+            options[cpt] = commands[i];
+            cpt++;
+        }
+        options[cpt] = NULL;
+        i = j; /*Premier élément de la boucle*/
+        int n = 0; /*Compteur de la taille de la commande de la boucle for pour malloc*/
+        while(commands[i][0] != '}'){ /*Calcule la taille de malloc*/
             n = n + strlen(commands[i]) + 1;
             i++;
         }
         char* loopbody = malloc(sizeof(char)*n); /*Va stocker le contenu du corps de la boucle*/
         *loopbody = '\0';
-        i=5;
-        while(commands[i+1]!=NULL){
+        i=j+1;
+        while(commands[i][0] != '}'){
             loopbody = strcat(loopbody,commands[i]); /*Prend chaque élement puis un espace*/
-            loopbody = strcat(loopbody," ");
+            loopbody = strcat(loopbody," ");    
             i++;
         }
-        last_exit_code = for_fsh(commands[1], commands[3], loopbody);
+        last_exit_code = for_fsh(commands[1], commands[3], loopbody, options);
+        free(options);   /*Libère la mémoire allouée pour options*/
         free(commands);  /*Libère la mémoire allouée pour commands*/
         free(loopbody);  /*Libère la mémoire allouée pour loopbody*/
         return last_exit_code;

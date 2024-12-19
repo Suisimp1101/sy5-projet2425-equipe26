@@ -79,8 +79,146 @@ int exit_fsh(int val){
 
 /* FOR */
 
-/*for_fsh file rep cmd_line applique cmd_line à tout le répertoire rep selon son indicateur file puis renvoie 0 en cas de réussite ou son nombre d'échecs*/
-int for_fsh (char* file, char* rep, char* cmd_line){
+int aux_for(char* rep, char* curr_file, char* cmd_line, char* searchfile, int* opt, char* param_e, char* param_t){
+    int cpt = 0;
+    if(opt[0] == 0){    /*pas de -A*/
+        if(opt[2] == 1){    /*-e*/
+            if(opt[3] == 1){    /*-t*/
+                if (curr_file[0]!='.' && get_ext(curr_file,param_e) == 0 && is_type(curr_file,param_t) == 0){     /*cas: -e et -t*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }else{      /*pas de -t*/
+                if (curr_file[0]!='.' && get_ext(curr_file,param_e) == 0){       /*cas: -e*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }
+        }else{      /*pas de -e*/
+            if(opt[3] == 1){    /*-t*/
+                if (curr_file[0]!='.' && is_type(curr_file,param_t) == 0){   /*cas: -t*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }else{      /*pas de -t*/
+                if (curr_file[0]!='.'){     /*cas: pas d'options*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }
+        }
+    }else{  /*-A*/
+        if(opt[2] == 1){    /*-e*/
+            if(opt[3] == 1){    /*-t*/
+                if((strcmp(curr_file,".") != 0 && (curr_file[0] != '.' || (curr_file[0]=='.' && curr_file[1] != '.'))) && get_ext(curr_file,param_e) == 0 && is_type(curr_file,param_t) == 0){     /*cas: -A, -e et -t*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }else{      /*pas de -t*/
+                if((strcmp(curr_file,".") != 0 && (curr_file[0] != '.' || (curr_file[0]=='.' && curr_file[1] != '.'))) && get_ext(curr_file,param_e) == 0){       /*cas: -A et -e*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }
+        }else{      /*pas de -e*/
+            if(opt[3] == 1){    /*-t*/
+                if((strcmp(curr_file,".") != 0 && (curr_file[0] != '.' || (curr_file[0]=='.' && curr_file[1] != '.'))) && is_type(curr_file,param_t) == 0){   /*cas: -A et -t*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }else{      /*pas de -t*/
+                if(strcmp(curr_file,".") != 0 && (curr_file[0] != '.' || (curr_file[0]=='.' && curr_file[1] != '.'))){/*cas: -A*/
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2);  
+                    if (!full_path) {
+                        perror("malloc");
+                    }
+                    sprintf(full_path, "%s/%s", rep, curr_file);
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    free(full_path);
+                    if (!modified_cmd) {
+                        perror("replaceAllOccurrences");
+                    }
+                    cpt += commandExec(modified_cmd); 
+                    free(modified_cmd);
+                }
+            }
+        }
+    }
+    return cpt;
+}
+
+/*for_fsh file rep cmd_line applique cmd_line à tout le répertoire rep selon son tableau d'options et son indicateur file puis renvoie 0 en cas de réussite ou son nombre d'échecs*/
+int for_fsh (char* file, char* rep, char* cmd_line, char** options){
     if (!file || !rep || !cmd_line) return 1;
 
     char* searchfile = malloc(strlen(file) + 2);
@@ -90,7 +228,53 @@ int for_fsh (char* file, char* rep, char* cmd_line){
     }
     sprintf(searchfile, "$%s", file);
 
-    DIR *d = opendir(rep);
+    int* opt = malloc(sizeof(int)*4);   /*tableau d'entiers indiquant la présence ou non d'options*/
+    for(int i = 0; i < 4; i++){
+        opt[i] = 0;
+    }
+    char* param_e = malloc(sizeof(char*));        /*paramètre EXT de l'option -e*/
+    char* param_t = malloc(sizeof(char*));        /*paramètre de l'option -t*/
+    int i = 0;
+    int len_opt = 0;            /*compteur d'options dans le tableau options*/
+    while(options[len_opt] != NULL){
+        len_opt++;
+    }
+    while(i< len_opt){   /*met les valeurs du tableau à 1 selon si l'option correspondant est présent ou non*/
+        if(options[i][0] == '-' && options[i][1] == 'A'){       /*i=0 : "-A", i=1 : "-r", i=2 : "-e", i=3 : "-t"*/
+            //printf("presence -A\n");
+            opt[0] = 1;
+            i++;
+        }
+        else if(options[i][0] == '-' && options[i][1] == 'r'){
+            //printf("presence -r\n");
+            opt[1] = 1;
+            i++;
+        }
+        else if(options[i][0] == '-' && options[i][1] == 'e'){
+            //printf("presence -e\n");
+            opt[2] = 1;
+            param_e = options[i+1];
+            i++;         /* on saute les paramètres des options -e et -t*/
+        }
+        else if(options[i][0] == '-' && options[i][1] == 't'){
+            //printf("presence -t\n");
+            opt[3] = 1;
+            param_t = options[i+1];
+            i++;
+        }else{          /*ignore les paramètres de -e et -t*/
+            i++;
+        }
+    }
+    DIR *d ;
+    char buffer[BUFFER_SIZE];       /*stocke le répertoire actuel pour y revenir à la fin de l'exécution*/
+    char *tmp = (char *) malloc(strlen(getcwd(buffer, BUFFER_SIZE)) + 1);
+    strcpy(tmp, getcwd(buffer, BUFFER_SIZE));    
+    if(opt[1] == 1){            /*cas où il y a le paramètre -r*/
+        cd_fsh(rep);
+        d = opendir(".");
+    }else{      
+        d = opendir(rep);       /*cas où il n'y a pas le paramètre -r*/
+    }
     if (d == NULL){     /*cas où l'ouverture du dossier n'a pas marché*/
         perror("opendir");
         free(searchfile);
@@ -99,27 +283,18 @@ int for_fsh (char* file, char* rep, char* cmd_line){
     struct dirent *curr_file;
     int compt = 0;
     while ((curr_file = readdir(d)) != NULL){
-        if (curr_file->d_name[0]!='.'){  /*Si ce n'est pas un fichier caché*/
-            char* full_path = malloc(strlen(rep) + strlen(curr_file->d_name) + 2); /* rep/ + d_name + \0 */
-            if (!full_path) {
-                perror("malloc");
-                continue;
-            }
-            sprintf(full_path, "%s/%s", rep, curr_file->d_name);
-            
-            char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  /*Remplace toutes les occurrences de "$file" par le chemin relatif complet*/
-            free(full_path);
-            if (!modified_cmd) {
-                perror("replaceAllOccurrences");
-                continue;
-            }
-
-            compt += commandExec(modified_cmd); /*applique la nouvelle commande*/
-            free(modified_cmd);
+        compt = compt + aux_for(rep,curr_file->d_name,cmd_line,searchfile,opt,param_e,param_t);
+        if(opt[1] == 1 && is_type(curr_file->d_name,"d") == 0 && curr_file->d_name[0] != '.'){  /*applique for récursivement en présence de -r*/
+            cd_fsh(curr_file->d_name);  
+            for_fsh(file,".",cmd_line,options);
+            cd_fsh("..");
         }
     }
+    cd_fsh(tmp);    /*revient dans le répertoire initial*/
+    free(tmp);
     free(searchfile);
     closedir(d);
+    free(opt);
     return compt;
 }
 
@@ -246,3 +421,4 @@ int if_fsh (char** commands) {
         }
     }
 }
+
