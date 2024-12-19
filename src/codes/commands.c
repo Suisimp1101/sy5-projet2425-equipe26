@@ -122,3 +122,127 @@ int for_fsh (char* file, char* rep, char* cmd_line){
     closedir(d);
     return compt;
 }
+
+/*if_fsh commands permet d'interpréter la commande séparée mot par mot commands et d'agir en conséquence du résultat d'un test*/
+int if_fsh (char** commands) {
+    char* ifBrace = malloc (sizeof(char)); /*Initialise une variable qui ne sera peut-être pas initialisée après*/
+    *ifBrace = '\0';
+    int i = 0;
+    int containselse = 0; /*Booléen qui permet de savoir si un else est présent*/
+    while(commands[i+1]!=NULL){i++;} /*Permet de parcourir la commande depuis la fin*/
+    if (strcmp(commands[i],"}")!=0){ /*Vérifie si la syntaxe finie bien par '}*/
+        write(STDOUT_FILENO, "Commande introuvable\n", 21);
+        free(ifBrace);
+        return 1;
+    }
+    int j = i-1;
+    int compt = 1;
+    int n = 0;
+    while( strcmp(commands[j],"if")!=0 && ((compt!=1) || (strcmp(commands[j],"{"))!=0) ) { /*Lit à partir de la fin pour trouver la taille de la commande entre accolades*/
+        if (strcmp(commands[j],"}")==0) {compt++;} /*On compte les accolades ouvrantes et fermantes pour savoir si la commande est finie ou pas encore*/
+        if (strcmp(commands[j],"{")==0) {compt--;} /*Trop d'accolades fermantes est une erreur de syntaxe*/
+        n = n + strlen(commands[j]) + 1;
+        j--;
+    }
+    if (strcmp(commands[j],"if")==0){ /*Si la boucle finit par le if alors l'accolade n'est pas fermée*/
+        write(STDOUT_FILENO, "Commande introuvable\n", 21);
+        free(ifBrace);
+        return 1;
+    }
+    char* lastBrace = malloc (sizeof(char)*n);
+    *lastBrace = '\0';
+    compt = 1;
+    int jbis = i-1;
+    while( strcmp(commands[jbis],"if")!=0 && ((compt!=1) || (strcmp(commands[jbis],"{"))!=0) ) { /*Rempli le mot lastBrace avec le contenu de la dernière accolade*/
+        if (strcmp(commands[jbis],"}")==0) {compt++;}
+        if (strcmp(commands[jbis],"{")==0) {compt--;}
+        lastBrace = strcat(lastBrace,revstr(commands[jbis])); /*Ecrit à l'envers la commande en ajoutant un espace entre chaque mot*/
+        lastBrace = strcat(lastBrace," ");
+        jbis--;
+    }
+    revstr(lastBrace); /*Remet à l'endroit la commande*/
+    if (strcmp(commands[j-1],"else")==0){ /*Si il y a un else*/
+        containselse = 1;
+        jbis = jbis-2; /*On passe directement à l'accolade avant le else*/
+        j = j-2;
+        if(strcmp(commands[j],"}")!=0){ /*Vérifie la syntaxe*/
+            write(STDOUT_FILENO, "Commande introuvable\n", 21);
+            free(lastBrace);
+            free(ifBrace);
+            return 1;
+        }
+        compt = 1;
+        n = 0;
+        jbis--; /*On passe au contenu de l'accolade*/
+        j--;
+        while( strcmp(commands[j],"if")!=0 && ((compt!=1) || (strcmp(commands[j],"{"))!=0) ) {
+            if (strcmp(commands[j],"}")==0) {compt++;} /*On compte les accolades ouvrantes et fermantes pour savoir si la commande est finie ou pas encore*/
+            if (strcmp(commands[j],"{")==0) {compt--;} /*Trop d'accolades fermantes est une erreur de syntaxe*/
+            n = n + strlen(commands[j]) + 1;
+            j--;
+        }
+        if (strcmp(commands[j],"if")==0){
+            write(STDOUT_FILENO, "Commande introuvable\n", 21);
+            free(lastBrace);
+            free(ifBrace);
+            return 1;
+        }
+        ifBrace = malloc (sizeof(char)*n);
+        *ifBrace = '\0';
+        compt = 1;
+        while( strcmp(commands[jbis],"if")!=0 && ((compt!=1) || (strcmp(commands[jbis],"{"))!=0) ) {
+            if (strcmp(commands[jbis],"}")==0) {compt++;}
+            if (strcmp(commands[jbis],"{")==0) {compt--;}
+            ifBrace = strcat(ifBrace,revstr(commands[jbis])); /*Ecrit la commande en ajoutant un espace entre chaque mot*/
+            ifBrace = strcat(ifBrace," ");
+            jbis--;
+        }
+        revstr(ifBrace);
+    }
+    compt = 1;
+    n = 0;
+    j--;
+    while( strcmp(commands[j],"if")!=0 ) {
+        n = n + strlen(commands[j]) + 1;
+        j--;
+    }
+    char* test = malloc (sizeof(char)*n);
+    *test = '\0';
+    compt = 1;
+    jbis--;
+    while( strcmp(commands[jbis],"if")!=0 ) { /*Vérifie le contenu du test*/
+        test = strcat(test,revstr(commands[jbis])); /*Ecrit la commande en ajoutant un espace entre chaque mot*/
+        test = strcat(test," ");
+        jbis--;
+    }
+    revstr(test);
+    int res = 0; /*Résultat à renvoyer*/
+    if (containselse){ /*Si il y a un else*/
+        if(commandExec(test)==0){ /*On vérifie le test*/
+            res = commandExec(ifBrace); /*Prend la boucle du milieu*/
+            free(test); /*Libère la mémoire allouée*/
+            free(lastBrace);
+            free(ifBrace);
+            return res;
+        } else {
+            res = commandExec(lastBrace); /*Prend la dernière boucle (celle du else)*/
+            free(test); /*Libère la mémoire allouée*/
+            free(lastBrace);
+            free(ifBrace);
+            return res;
+        }
+    } else {
+        if(commandExec(test)==0){
+            res = commandExec(lastBrace); /*Il n'y a pas de else alors la dernière boucle est celle du if*/
+            free(test); /*Libère la mémoire allouée*/
+            free(lastBrace);
+            free(ifBrace);
+            return res;
+        } else {
+            free(test); /*Libère la mémoire allouée*/
+            free(lastBrace);
+            free(ifBrace);
+            return res; /*Renvoie 0*/
+        }
+    }
+}
