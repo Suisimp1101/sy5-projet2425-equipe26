@@ -442,15 +442,91 @@ int commandfinder (char* str){
     return 1; /*Jamais atteint , permet d'alléger les warnings*/
 }
 
+/* Fonction pour gérer une commande avec un pipe */
+int commandExecWithPipes(char *input) {
+    int saved_stdin = dup(STDIN_FILENO);   /* Sauvegarde des descripteurs */
+    int saved_stdout = dup(STDOUT_FILENO);
+    int saved_stderr = dup(STDERR_FILENO);
+
+    char *copy = malloc(sizeof(char) * strlen(input) + 1);  /* Copie de l'input */
+    strcpy(copy, input);
+
+    char **cmds = stringSeparator(copy, "|");  /* Sépare les commandes par '|' */
+    int i = 0;
+
+    /* Boucle pour traiter chaque commande séparée par un pipe */
+    while (cmds[i] != NULL) {
+        int pipefds[2];
+        if (pipe(pipefds) == -1) {  /* Créer un pipe */
+            perror("pipe");
+            exit(EXIT_FAILURE);
+        }
+
+        if (fork() == 0) {  /* Processus fils pour exécuter la commande */
+            if (i > 0) {  /* Si ce n'est pas la première commande, redirige l'entrée depuis le pipe précédent */
+                if (dup2(pipefds[0], STDIN_FILENO) == -1) {
+                    perror("dup2 stdin");
+                    exit(EXIT_FAILURE);
+                }
+            }
+            if (cmds[i + 1] != NULL) {  /* Si ce n'est pas la dernière commande, redirige la sortie vers le pipe suivant */
+                if (dup2(pipefds[1], STDOUT_FILENO) == -1) {
+                    perror("dup2 stdout");
+                    exit(EXIT_FAILURE);
+                }
+            }
+            close(pipefds[0]);
+            close(pipefds[1]);
+
+            /* Exécution de la commande */
+            commandfinder(cmds[i]);
+            perror("execvp");  /* Si execvp échoue */
+            exit(EXIT_FAILURE);
+        } else {
+            close(pipefds[1]);  /* Le processus parent ferme l'écriture du pipe */
+            if (i > 0) {
+                close(pipefds[0]);  /* Le parent ferme la lecture du pipe s'il n'a pas besoin de l'utiliser */
+            }
+        }
+
+        i++;  /* Passer à la commande suivante */
+    }
+
+    /* Attendre que tous les processus enfants se terminent */
+    for (int j = 0; j < i; j++) {
+        wait(NULL);
+    }
+
+    /* Restauration des descripteurs originaux */
+    if (dup2(saved_stdin, STDIN_FILENO) == -1 ||
+        dup2(saved_stdout, STDOUT_FILENO) == -1 ||
+        dup2(saved_stderr, STDERR_FILENO) == -1) {
+        perror("dup2");
+        exit(EXIT_FAILURE);
+    }
+
+    free(cmds);  /* Libérer la mémoire allouée */
+    free(copy);
+    close(saved_stdin);
+    close(saved_stdout);
+    close(saved_stderr);
+
+    return last_exit_code;
+}
+
 /*commandExec input permet de séparer l'entrée input de l'utilisateur par rapport aux ';' présents tout en ignorant les ';' présents entre accolade 
 car ils font partie d'une commande qui sera exécutée plus tard avec laquelle la fonction sera rappelée*/
 int commandExec (char* input) {
     int saved_stdin = dup(STDIN_FILENO); /*Sauvegarde des descripteurs pour les remettre après redirection*/
     int saved_stdout = dup(STDOUT_FILENO);
     int saved_stderr = dup(STDERR_FILENO);
-    char *copy = malloc (sizeof(char)*strlen(input)); /*Copie de l'input pour pouvoir s'en servir*/
-    strcpy (copy,input);    int last_exit_code = 0; /*Valeur renvoyée*/
+    char *copy = malloc (sizeof(char)*strlen(input)+1); /*Copie de l'input pour pouvoir s'en servir*/
+    strcpy (copy,input);
     char **cmds = stringSeparator(copy," "); /*Sépare les commandes à executer*/
+    if (strchr(input, '|') != NULL && contains_redirection(cmds)==0) { /* Vérification de la présence d'un pipe (|) dans la commande */
+            last_exit_code = commandExecWithPipes(copy);/* Appel de la fonction qui gère les pipes si un tube est trouvé */
+            return last_exit_code; /* On quitte la boucle principale une fois que le pipe est géré */
+        }
     int i = 0; /*Commande qui sert dans la recherche de la taille de la commande*/
     int compt = 0; /*Sert à voir si les accolades sont ouvertes ou pas pour savoir si on est dans une commande ou pas*/
     int n = 0; /*Taille du malloc*/
@@ -462,7 +538,7 @@ int commandExec (char* input) {
             n = n + strlen(cmds[i]) + 1;
             i++;
         }
-        char* commande = malloc (sizeof(char)*n); /*Permet de vider la chaîne à chaque passage tout en ayant la bonne taille*/
+        char* commande = malloc (sizeof(char)*(n+1)); /*Permet de vider la chaîne à chaque passage tout en ayant la bonne taille*/
         *commande = '\0';
         n = 0;
         compt = 0;

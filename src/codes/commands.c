@@ -138,22 +138,22 @@ int if_fsh (char** commands) {
     int j = i-1;
     int compt = 1;
     int n = 0;
-    while( strcmp(commands[j],"if")!=0 && ((compt!=1) || (strcmp(commands[j],"{"))!=0) ) { /*Lit à partir de la fin pour trouver la taille de la commande entre accolades*/
+    while( j!=0 && ((compt!=1) || (strcmp(commands[j],"{"))!=0) ) { /*Lit à partir de la fin pour trouver la taille de la commande entre accolades*/
         if (strcmp(commands[j],"}")==0) {compt++;} /*On compte les accolades ouvrantes et fermantes pour savoir si la commande est finie ou pas encore*/
         if (strcmp(commands[j],"{")==0) {compt--;} /*Trop d'accolades fermantes est une erreur de syntaxe*/
         n = n + strlen(commands[j]) + 1;
         j--;
     }
-    if (strcmp(commands[j],"if")==0){ /*Si la boucle finit par le if alors l'accolade n'est pas fermée*/
+    if (j==0){ /*Si la boucle finit par le if alors l'accolade n'est pas fermée*/
         write(STDOUT_FILENO, "Commande introuvable\n", 21);
         free(ifBrace);
         return 1;
     }
-    char* lastBrace = malloc (sizeof(char)*n);
+    char* lastBrace = malloc (sizeof(char)*(n+1));
     *lastBrace = '\0';
     compt = 1;
     int jbis = i-1;
-    while( strcmp(commands[jbis],"if")!=0 && ((compt!=1) || (strcmp(commands[jbis],"{"))!=0) ) { /*Rempli le mot lastBrace avec le contenu de la dernière accolade*/
+    while( jbis!=0 && ((compt!=1) || (strcmp(commands[jbis],"{"))!=0) ) { /*Rempli le mot lastBrace avec le contenu de la dernière accolade*/
         if (strcmp(commands[jbis],"}")==0) {compt++;}
         if (strcmp(commands[jbis],"{")==0) {compt--;}
         lastBrace = strcat(lastBrace,revstr(commands[jbis])); /*Ecrit à l'envers la commande en ajoutant un espace entre chaque mot*/
@@ -175,22 +175,22 @@ int if_fsh (char** commands) {
         n = 0;
         jbis--; /*On passe au contenu de l'accolade*/
         j--;
-        while( strcmp(commands[j],"if")!=0 && ((compt!=1) || (strcmp(commands[j],"{"))!=0) ) {
+        while( j!=0 && ((compt!=1) || (strcmp(commands[j],"{"))!=0) ) {
             if (strcmp(commands[j],"}")==0) {compt++;} /*On compte les accolades ouvrantes et fermantes pour savoir si la commande est finie ou pas encore*/
             if (strcmp(commands[j],"{")==0) {compt--;} /*Trop d'accolades fermantes est une erreur de syntaxe*/
             n = n + strlen(commands[j]) + 1;
             j--;
         }
-        if (strcmp(commands[j],"if")==0){
+        if (j==0){
             write(STDOUT_FILENO, "Commande introuvable\n", 21);
             free(lastBrace);
             free(ifBrace);
             return 1;
         }
-        ifBrace = malloc (sizeof(char)*n);
+        ifBrace = malloc (sizeof(char)*(n+1));
         *ifBrace = '\0';
         compt = 1;
-        while( strcmp(commands[jbis],"if")!=0 && ((compt!=1) || (strcmp(commands[jbis],"{"))!=0) ) {
+        while( jbis!=0 && ((compt!=1) || (strcmp(commands[jbis],"{"))!=0) ) {
             if (strcmp(commands[jbis],"}")==0) {compt++;}
             if (strcmp(commands[jbis],"{")==0) {compt--;}
             ifBrace = strcat(ifBrace,revstr(commands[jbis])); /*Ecrit la commande en ajoutant un espace entre chaque mot*/
@@ -202,15 +202,15 @@ int if_fsh (char** commands) {
     compt = 1;
     n = 0;
     j--;
-    while( strcmp(commands[j],"if")!=0 ) {
+    while( j!=0 ) {
         n = n + strlen(commands[j]) + 1;
         j--;
     }
-    char* test = malloc (sizeof(char)*n);
+    char* test = malloc (sizeof(char)*(n+1));
     *test = '\0';
     compt = 1;
     jbis--;
-    while( strcmp(commands[jbis],"if")!=0 ) { /*Vérifie le contenu du test*/
+    while( jbis!=0 ) { /*Vérifie le contenu du test*/
         test = strcat(test,revstr(commands[jbis])); /*Ecrit la commande en ajoutant un espace entre chaque mot*/
         test = strcat(test," ");
         jbis--;
