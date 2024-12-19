@@ -1,9 +1,15 @@
 #ifndef UTILITIES_H
 #define UTILITIES_H
 
+char* revstr (char* str);
 char* concatCommand(char** commands , char* replace , int index, char* rep); /*Déclaration des fonctions*/
 char** stringSeparator (char* s,const char* sep);
-void format_prompt(char *formatted_prompt);
+char* replaceAllOccurrences(const char* str, const char* to_replace, const char* replacement);
+char* format_prompt(int last_exit_code);
 int commandfinder (char* str);
+int is_type(char* file, char* type);
+int get_ext(char* filename, char* ext);
+int commandExec (char* input);
+int commandExecWithPipes(char* input);
 
 #endif
