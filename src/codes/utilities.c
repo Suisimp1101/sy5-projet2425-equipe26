@@ -184,7 +184,7 @@ int get_ext(char* filename, char* ext){
 
 /*Fonction permettant de déterminer si un fichier est du type indiqué par le paramètre type et qui est utilisée dans aux_for et for_fsh*/
 int is_type(char* file, char *type){
-    struct stat info;
+    struct stat info;   
     if (lstat(file,&info) == -1){ /*En cas d'erreur*/
         printf("%s\n", file);
         perror("lstat");
@@ -461,14 +461,14 @@ int commandfinder (char* str){
         options[cpt] = NULL;
         i = j; /*Premier élément de la boucle*/
         int n = 0; /*Compteur de la taille de la commande de la boucle for pour malloc*/
-        while(commands[i][0] != '}'){ /*Calcule la taille de malloc*/
+        while(commands[i+1] != NULL){ /*Calcule la taille de malloc*/
             n = n + strlen(commands[i]) + 1;
             i++;
         }
-        char* loopbody = malloc(sizeof(char)*n); /*Va stocker le contenu du corps de la boucle*/
+        char* loopbody = malloc(sizeof(char)*(n+1)); /*Va stocker le contenu du corps de la boucle*/
         *loopbody = '\0';
         i=j+1;
-        while(commands[i][0] != '}'){
+        while(commands[i+1] != NULL){
             loopbody = strcat(loopbody,commands[i]); /*Prend chaque élement puis un espace*/
             loopbody = strcat(loopbody," ");    
             i++;

@@ -85,17 +85,17 @@ int aux_for(char* rep, char* curr_file, char* cmd_line, char* searchfile, int* o
         if(opt[2] == 1){    /*-e*/
             if(opt[3] == 1){    /*-t*/
                 if (curr_file[0]!='.' && get_ext(curr_file,param_e) == 0 && is_type(curr_file,param_t) == 0){     /*cas: -e et -t*/
-                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2); 
+                    char* full_path = malloc(strlen(rep) + strlen(curr_file) + 2);  /* rep / + d_name + \0 */
                     if (!full_path) {
                         perror("malloc");
                     }
                     sprintf(full_path, "%s/%s", rep, curr_file);
-                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);  
+                    char* modified_cmd = replaceAllOccurrences(cmd_line, searchfile, full_path);    /*Remplace toutes les occurences de "$file" par le chemin relatif complet*/
                     free(full_path);
                     if (!modified_cmd) {
                         perror("replaceAllOccurrences");
                     }
-                    cpt += commandExec(modified_cmd); 
+                    cpt += commandExec(modified_cmd);   /*applique la nouvelle commande*/
                     free(modified_cmd);
                 }
             }else{      /*pas de -t*/
@@ -241,23 +241,19 @@ int for_fsh (char* file, char* rep, char* cmd_line, char** options){
     }
     while(i< len_opt){   /*met les valeurs du tableau à 1 selon si l'option correspondant est présent ou non*/
         if(options[i][0] == '-' && options[i][1] == 'A'){       /*i=0 : "-A", i=1 : "-r", i=2 : "-e", i=3 : "-t"*/
-            //printf("presence -A\n");
             opt[0] = 1;
             i++;
         }
         else if(options[i][0] == '-' && options[i][1] == 'r'){
-            //printf("presence -r\n");
             opt[1] = 1;
             i++;
         }
         else if(options[i][0] == '-' && options[i][1] == 'e'){
-            //printf("presence -e\n");
             opt[2] = 1;
             param_e = options[i+1];
             i++;         /* on saute les paramètres des options -e et -t*/
         }
         else if(options[i][0] == '-' && options[i][1] == 't'){
-            //printf("presence -t\n");
             opt[3] = 1;
             param_t = options[i+1];
             i++;
