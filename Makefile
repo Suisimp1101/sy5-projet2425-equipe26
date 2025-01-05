@@ -2,7 +2,7 @@ OUT = fsh
 CC = gcc
 CFLAGS = -g -Wall -Wextra
 
-all: $(OUT)
+all: clean $(OUT)
 
 run: $(OUT)
 	./$(OUT)
