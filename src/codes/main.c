@@ -11,6 +11,7 @@
 /* BOUCLE MAIN */
 
 int main() {
+    initSignals();
     rl_outstream = stderr;
     int last_exit_code = 0;
 
