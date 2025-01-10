@@ -220,6 +220,41 @@ int contains_redirection(char **commands) {
    return 0;
 }
 
+/* Fonction contains_pipeline commands : renvoie 1 si commands contient une pipeline */
+int contains_pipeline(char **commands){
+    
+    for (int i = 0; commands[i] != NULL; i++) {
+       if(strcmp(commands[i],"|")==0){
+        return 1;
+       }
+    }
+
+   return 0;
+}
+
+/*Fonction remove_substring : renvoie le contenu de str situé après to_remove */
+char *remove_substring(const char *to_remove, const char *str) {
+
+    const char *pos = strstr(str, to_remove); /* Trouve la position de la sous-chaîne à retirer */
+    
+    if (pos == NULL) {
+        char *result = malloc(strlen(str) + 1); /* Si to_remove n'est pas trouvé, retourne une copie de str */
+        if (result != NULL) {
+            strcpy(result, str);
+        }
+        return result;
+    }
+
+    pos += strlen(to_remove); /* Avancer le pointeur après to_remove */
+
+    char *result = malloc(strlen(pos) + 1); /* Mémoire pour le reste de la chaîne +1 pour le '\0' */
+    if (result != NULL) {
+        strcpy(result, pos); /* Copie uniquement la suite après to_remove */
+    }
+
+    return result;
+}
+
 /*Fonction handle_redirections commands : redirige les entrées et sorties en fonction de commands puis renvoie 0 si on peut exécuter*/
 int handle_redirections(char **commands) {
     for (int i = 0; commands[i] != NULL; i++) {
@@ -505,71 +540,150 @@ int commandfinder (char* str){
     return 1; /*Jamais atteint , permet d'alléger les warnings*/
 }
 
-/* Fonction pour gérer une commande avec un pipe */
+/* Fonction commandExecWithPipes : en prenant un input, cette fontion vérifie si il contient des pipes. Si non, elle exécute commandFiner directement.
+        Si oui, elle gère les entrées et sorties, exécute la première commande puis fait un appel récursif sur la suivante (puis la suivante, etc)
+ */
 int commandExecWithPipes(char *input) {
-    int saved_stdin = dup(STDIN_FILENO);   /* Sauvegarde des descripteurs */
+    
+    int saved_stdin = dup(STDIN_FILENO); /* Sauvegarde des descripteurs pour restauration après l'exécution */
     int saved_stdout = dup(STDOUT_FILENO);
     int saved_stderr = dup(STDERR_FILENO);
 
-    char *copy = malloc(sizeof(char) * strlen(input) + 1);  /* Copie de l'input */
+    char *copy = malloc(sizeof(char) * strlen(input) + 1); /* Copie de l'input */
     strcpy(copy, input);
-
-    char **cmds = stringSeparator(copy, "|");  /* Sépare les commandes par '|' */
+    
+    char **cmds = stringSeparator(copy," "); /* Sépare les commandes à exécuter */
     int i = 0;
+    int compt = 0; /* Sert à voir si les accolades sont ouvertes ou pas pour savoir si on est dans une commande ou pas */
+    int n = 0; /* Taille du malloc */
+    int ibis = 0; /* Deuxième compteur qui sert lors de la réecriture de la commande */
 
-    /* Boucle pour traiter chaque commande séparée par un pipe */
-    while (cmds[i] != NULL) {
-        int pipefds[2];
-        if (pipe(pipefds) == -1) {  /* Créer un pipe */
-            perror("pipe");
+    int pipefds[2];
+
+    while(cmds[i] != NULL && ((compt>0) || strcmp(cmds[i],"|")!=0)) { /* Tant qu'il y a encore des mots et que le | fait partie d'une commande */
+        if (strcmp(cmds[i],"{")==0) {compt++;} /* On compte les accolades ouvrantes et fermantes pour savoir si la commande est finie ou pas encore */
+        if (strcmp(cmds[i],"}")==0) {compt--;} /* Trop d'accolades fermantes est une erreur de syntaxe */
+        n += strlen(cmds[i]) + 1;
+        i++;
+    }
+
+    char* commande = malloc (sizeof(char)*(n+1)); /* Permet de vider la chaîne à chaque passage tout en ayant la bonne taille */
+    *commande = '\0';
+    n = 0;
+    compt = 0;
+
+    while(cmds[ibis] != NULL && ((compt>0) || strcmp(cmds[ibis],"|")!=0)) { /* Tant qu'il y a encore des mots ou que le | fait partie d'une commande */
+        if (strcmp(cmds[ibis],"{")==0) {compt++;}
+        if (strcmp(cmds[ibis],"}")==0) {compt--;}
+        commande = strcat(commande,cmds[ibis]); /* Ecrit la commande en ajoutant un espace entre chaque mot */
+        commande = strcat(commande," ");
+        ibis++;
+    }
+
+    if (!contains_pipeline(cmds)) { /* Si il n'y a pas de pipes */
+
+        last_exit_code = commandfinder(commande); /* On exécute directement la commande sans fork */
+
+        if (dup2(saved_stdin, STDIN_FILENO) == -1 ||
+            dup2(saved_stdout, STDOUT_FILENO) == -1 ||
+            dup2(saved_stderr, STDERR_FILENO) == -1) {
+            perror("dup2");
             exit(EXIT_FAILURE);
         }
 
-        if (fork() == 0) {  /* Processus fils pour exécuter la commande */
-            if (i > 0) {  /* Si ce n'est pas la première commande, redirige l'entrée depuis le pipe précédent */
-                if (dup2(pipefds[0], STDIN_FILENO) == -1) {
-                    perror("dup2 stdin");
-                    exit(EXIT_FAILURE);
-                }
-            }
-            if (cmds[i + 1] != NULL) {  /* Si ce n'est pas la dernière commande, redirige la sortie vers le pipe suivant */
-                if (dup2(pipefds[1], STDOUT_FILENO) == -1) {
-                    perror("dup2 stdout");
-                    exit(EXIT_FAILURE);
-                }
-            }
-            close(pipefds[0]);
-            close(pipefds[1]);
+        free(commande);
+        free(cmds); /* Deepfree */
+        free(copy);
+        close(saved_stdin);
+        close(saved_stdout);
+        close(saved_stderr);
 
-            /* Exécution de la commande */
-            commandfinder(cmds[i]);
-            perror("execvp");  /* Si execvp échoue */
-            exit(EXIT_FAILURE);
-        } else {
-            close(pipefds[1]);  /* Le processus parent ferme l'écriture du pipe */
-            if (i > 0) {
-                close(pipefds[0]);  /* Le parent ferme la lecture du pipe s'il n'a pas besoin de l'utiliser */
-            }
-        }
-
-        i++;  /* Passer à la commande suivante */
+        return last_exit_code;
     }
 
-    /* Attendre que tous les processus enfants se terminent */
-    for (int j = 0; j < i; j++) {
-        wait(NULL);
-    }
-
-    /* Restauration des descripteurs originaux */
-    if (dup2(saved_stdin, STDIN_FILENO) == -1 ||
-        dup2(saved_stdout, STDOUT_FILENO) == -1 ||
-        dup2(saved_stderr, STDERR_FILENO) == -1) {
-        perror("dup2");
+    if (pipe(pipefds) == -1) {
+        perror("pipe");
         exit(EXIT_FAILURE);
     }
 
-    free(cmds);  /* Libérer la mémoire allouée */
+    int pid = fork();
+    if (pid == -1) {
+        perror("fork");
+        exit(EXIT_FAILURE);
+    }
+
+    if (pid == 0) {  /* Processus fils pour exécuter la commande */
+
+        if (cmds[i + 1] != NULL) {  /* Si ce n'est pas la dernière commande, redirige la sortie vers le pipe suivant */
+            if (dup2(pipefds[1], STDOUT_FILENO) == -1) {
+                perror("dup2 stdout");
+                exit(EXIT_FAILURE);
+            }
+        }
+
+        close(pipefds[0]); /* Le processus enfant ferme la lecture du pipe avant l'exécution */
+
+        last_exit_code = commandfinder(commande); /* Exécution de la commande avec commandfinder*/
+
+        close(pipefds[1]);
+
+        if (dup2(saved_stdin, STDIN_FILENO) == -1 || /* On remet les descripteurs tels qu'ils étaient avant l'appel avec une gestion d'erreur */
+            dup2(saved_stdout, STDOUT_FILENO) == -1 || 
+            dup2(saved_stderr, STDERR_FILENO) == -1) {
+                perror("dup2");
+                exit(EXIT_FAILURE);
+            }
+
+        exit(last_exit_code);
+
+    } else {
+
+        if (dup2(pipefds[0], STDIN_FILENO) == -1) {
+            perror("dup2 stdin");
+            exit(EXIT_FAILURE);
+        }
+
+        close(pipefds[1]); /* Le processus parent ferme l'écriture du pipe avant l'exécution */
+
+        compt=0;
+        
+        if (cmds[i]!=NULL) { /* Permet de sauter les '|' qu'on n'utilise pas dans les commandes */
+            i++;ibis++; 
+        }
+
+        char *copy2 = malloc(strlen(input) + 1); /* Deuxième copie de l'input pour "couper" la commande exécutée dans l'enfant */
+        strcpy(copy2, input);
+        char *temp = malloc(strlen(commande) + 3); /* Pour commande + "| " + '\0' */
+        sprintf(temp, "%s| ", commande);
+        char *newinput = remove_substring(temp, copy2);
+
+        last_exit_code = commandExecWithPipes(newinput); /*Appel récursif pour exécuter la "suite" des pipes */
+
+        close(pipefds[0]);
+
+        if (dup2(saved_stdin, STDIN_FILENO) == -1 || /*On remet les descripteurs tels qu'ils étaient avant l'appel avec une gestion d'erreur */
+            dup2(saved_stdout, STDOUT_FILENO) == -1 || 
+            dup2(saved_stderr, STDERR_FILENO) == -1) {
+                perror("dup2");
+                exit(EXIT_FAILURE);
+            }
+
+        free(copy2);
+        free(temp);
+        free(newinput);
+        free(commande);
+    }
+
+    int status;
+    while (waitpid(-1, &status, 0) > 0) { /* On attend que tous les processus enfants se terminent */
+        if (WIFEXITED(status)) {
+            last_exit_code = WEXITSTATUS(status);
+            break;
+        }
+    }
+
     free(copy);
+    free(cmds); /* Deepfree */
     close(saved_stdin);
     close(saved_stdout);
     close(saved_stderr);
@@ -586,10 +700,6 @@ int commandExec (char* input) {
     char *copy = malloc (sizeof(char)*strlen(input)+1); /*Copie de l'input pour pouvoir s'en servir*/
     strcpy (copy,input);
     char **cmds = stringSeparator(copy," "); /*Sépare les commandes à executer*/
-    if (strchr(input, '|') != NULL && contains_redirection(cmds)==0) { /* Vérification de la présence d'un pipe (|) dans la commande */
-            last_exit_code = commandExecWithPipes(copy);/* Appel de la fonction qui gère les pipes si un tube est trouvé */
-            return last_exit_code; /* On quitte la boucle principale une fois que le pipe est géré */
-        }
     int i = 0; /*Commande qui sert dans la recherche de la taille de la commande*/
     int compt = 0; /*Sert à voir si les accolades sont ouvertes ou pas pour savoir si on est dans une commande ou pas*/
     int n = 0; /*Taille du malloc*/
@@ -612,7 +722,7 @@ int commandExec (char* input) {
             commande = strcat(commande," ");
             ibis++;
         }
-        last_exit_code = commandfinder(commande); /*Gestion de l'input*/
+        last_exit_code = commandExecWithPipes(commande); /*Gestion de l'input*/
         if (dup2(saved_stdin, STDIN_FILENO) == -1 || /*On remet les descripteur tels qu'ils étaient avant l'appel avec une gestion d'erreur*/
         dup2(saved_stdout, STDOUT_FILENO) == -1 || 
         dup2(saved_stderr, STDERR_FILENO) == -1) {
