@@ -8,11 +8,14 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include "commands.h"
+#include <signal.h>
 
 #define BUFFER_SIZE 4096
 #define PROMPT_MAX_LENGTH 30
 
 int last_exit_code = 0;
+volatile sig_atomic_t SIG;
+int isChild = 0;
 
 
 /*revstr str renverse le sens d'une chaîne de caractères str*/
@@ -146,7 +149,11 @@ char *format_prompt(int last_exit_code) {
     int code_length = get_code_length(last_exit_code);
 
     char status[code_length + 1];
-    snprintf(status, sizeof(status), "%d", last_exit_code);
+    if(SIG!=0){
+        snprintf(status, 4*sizeof(char), "%s", "SIG");
+    } else {
+        snprintf(status, sizeof(status), "%d", last_exit_code);
+    }
     // Troncature du répertoire courant
     char truncated_cwd[BUFFER_SIZE];
     size_t cwd_length = strlen(cwd);
@@ -186,7 +193,6 @@ int get_ext(char* filename, char* ext){
 int is_type(char* file, char *type){
     struct stat info;   
     if (lstat(file,&info) == -1){ /*En cas d'erreur*/
-        printf("%s\n", file);
         perror("lstat");
         return 1;
     }
@@ -377,11 +383,10 @@ int commandfinder (char* str){
         free(commands);
         return last_exit_code;
     }
-
+    SIG = 0;
     if (contains_redirection(commands)) {
         if(handle_redirections(commands)==-1){return 1;}
     }
-
     if(strcmp(commands[0],"if")==0){ /*On entre la commande if*/
         last_exit_code = if_fsh(commands); /*Gère toute la syntaxe et le résultat de la commande*/
         free(commands);  /*Libère la mémoire allouée pour commands*/
@@ -515,12 +520,16 @@ int commandfinder (char* str){
         return last_exit_code;
     }
     else{
-        switch(fork()){ /*On duplique le processus courant pour utiliser execvp*/
+        pid_t pid = fork();
+        switch(pid){ /*On duplique le processus courant pour utiliser execvp*/
             case -1 : perror("fork");
                 free(commands);
                 last_exit_code = 1;
                 return 1; /*Cas d'erreur de fork*/
-            case 0 : int st = execvp(commands[0], commands); /*Processus fils : execvp prend le contrôle du processus ou renvoie -1 en cas d'echec*/
+            case 0 : /*Processus fils*/
+                isChild = 1;
+                initSignals(); /*Le fils a un comportement différent alors on réinitie le gestionnaire*/
+                int st = execvp(commands[0], commands); /*Processus fils : execvp prend le contrôle du processus ou renvoie -1 en cas d'echec*/
                 if(st == -1){ /*En cas d'échec , termine le processus*/
                     perror("execvp");
                     free(commands);
@@ -528,10 +537,17 @@ int commandfinder (char* str){
                 }
                 break;
             default : /*Processus père*/
+                newChild(pid); /*On ajoute l'enfant crée*/
                 int status;
-                wait(&status); /*Attend que son processus enfant finisse avant de continuer*/
+                waitpid(pid,&status,0); /*Attend que son processus enfant finisse avant de continuer*/
+                killChild(pid); /*On le tue au cas où il n'a pas déjà été tué par un signal*/
                 free(commands);
-                last_exit_code = WEXITSTATUS(status);
+                if(WIFSIGNALED(status)){ /*Si le processus a été interrompu par un signal*/
+                    last_exit_code = 255;
+                    SIG = WTERMSIG(status); /*Prends le signal qui a terminé le processus*/
+                } else if (WIFEXITED(status)){ /*Si le processus a quitté avec exit*/
+                    last_exit_code = WEXITSTATUS(status); /*Prend son code retour*/
+                }
                 return(last_exit_code);
         }
     }
@@ -732,8 +748,16 @@ int commandExec (char* input) {
         free(commande); /*On libère la commande qui vient d'être faite avant de malloc une nouvelle commande*/
         compt=0;
         if (cmds[i]!=NULL) { i++;ibis++; } /*Permet de sauter les ';' qu'on n'utilise pas dans les commandes*/
+        if(SIG==SIGINT){
+            free(cmds);
+            free(copy);
+            close(saved_stdin);
+            close(saved_stdout);
+            close(saved_stderr);
+            return last_exit_code;
+        }
     }
-    free(cmds); /*Faire un deepfree*/
+    free(cmds);
     free(copy);
     close(saved_stdin);
     close(saved_stdout);
