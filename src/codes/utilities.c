@@ -176,8 +176,8 @@ char *format_prompt(int last_exit_code) {
 }
 
 /*Fonction permettant de déterminer si un fichier comporte l'extension ext et qui est utilisée dans aux_for*/
-int get_ext(char* filename, char* ext){
-    char** res = stringSeparator(filename,".");
+int get_ext(char* filepath, char* ext){
+    char** res = stringSeparator(filepath,".");
     int i = 0;      /*dernier élément du tableau (supposément l'extension)*/
     while(res[i+1] != NULL){
         i++;
@@ -190,9 +190,10 @@ int get_ext(char* filename, char* ext){
 }
 
 /*Fonction permettant de déterminer si un fichier est du type indiqué par le paramètre type et qui est utilisée dans aux_for et for_fsh*/
-int is_type(char* file, char *type){
-    struct stat info;   
-    if (lstat(file,&info) == -1){ /*En cas d'erreur*/
+int is_type(char* filepath, char *type){
+    struct stat info;  
+
+    if (lstat(filepath,&info) == -1){ /*En cas d'erreur*/
         perror("lstat");
         return 1;
     }
@@ -476,14 +477,14 @@ int commandfinder (char* str){
             }
         int k = 4;
         while(k<j && commands[k] != NULL){         /*vérification de l'écriture correcte de la commande for avec les options s'il y en a*/
-            if ((strcmp(commands[k],"-A") != 0 && strcmp(commands[k],"-r") != 0 && strcmp(commands[k],"-e") != 0 && strcmp(commands[k],"-t") != 0 ) || 
-            ((strcmp(commands[k],"-e") == 0 || strcmp(commands[k],"-t") ==0) && k == j-1) || strcmp(commands[i],"}") != 0){ 
-                write(STDOUT_FILENO, "Commande introuvable\n", 21);
+            if ((strcmp(commands[k],"-A") != 0 && strcmp(commands[k],"-r") != 0 && strcmp(commands[k],"-e") != 0 && strcmp(commands[k],"-t") != 0 && strcmp(commands[k],"-p") != 0) || 
+            ((strcmp(commands[k],"-e") == 0 || strcmp(commands[k],"-t") == 0 || strcmp(commands[k],"-p") == 0) && k == j-1) || strcmp(commands[i],"}") != 0){ 
+                write(STDOUT_FILENO, "Option(s) non valide(s)\n", 24);
                 free(commands);
                 last_exit_code = 1;
                 return 1;
             }else{
-                if ((strcmp(commands[k],"-e") == 0 || strcmp(commands[k],"-t") ==0) && commands[k+1] != NULL) {
+                if ((strcmp(commands[k],"-e") == 0 || strcmp(commands[k],"-t") ==0 || strcmp(commands[k],"-p") == 0) && commands[k+1] != NULL) {
                     k += 2;
                 }else{
                     k++;
