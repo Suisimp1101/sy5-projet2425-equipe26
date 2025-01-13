@@ -34,6 +34,23 @@ char* revstr(char *str)
 }  
 
 
+
+/*revstr str renverse le sens d'une chaîne de caractères str*/
+char* revstr(char *str)  
+{  
+    int i, len, temp;  
+    len = strlen(str);
+       
+    for (i = 0; i < len/2; i++)  /*On inverse les caractères entre le début et la fin donc on ne regarde que la moitié de la chaîne*/
+    {   
+        temp = str[i];  
+        str[i] = str[len - i - 1];  
+        str[len - i - 1] = temp;  
+    }  
+    return str;
+}  
+
+
 /*concatCommand commands replace index renvoie la ligne de commande concaténée selon commands en remplacant l'indice index par replace*/
 char* concatCommand(char** commands , char* replace , int index, char* rep){
     int n = 0; /*Compteur pour la taille du malloc*/
