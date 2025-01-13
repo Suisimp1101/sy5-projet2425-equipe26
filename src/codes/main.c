@@ -7,6 +7,8 @@
 #include <readline/history.h>
 #include "utilities.h"
 #include "commands.h"
+#include "signals.h"
+#include "inputHandler.h"
 
 /* BOUCLE MAIN */
 
