@@ -8,11 +8,14 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include "commands.h"
+#include "signals.h"
+#include <signal.h>
 
 #define BUFFER_SIZE 4096
 #define PROMPT_MAX_LENGTH 30
 
 int last_exit_code = 0;
+volatile sig_atomic_t SIG; //Dernier signal capté
 
 
 /*revstr str renverse le sens d'une chaîne de caractères str*/
@@ -28,7 +31,7 @@ char* revstr(char *str)
         str[len - i - 1] = temp;  
     }  
     return str;
-}  
+} 
 
 
 /*concatCommand commands replace index renvoie la ligne de commande concaténée selon commands en remplacant l'indice index par replace*/
@@ -146,7 +149,11 @@ char *format_prompt(int last_exit_code) {
     int code_length = get_code_length(last_exit_code);
 
     char status[code_length + 1];
-    snprintf(status, sizeof(status), "%d", last_exit_code);
+    if(SIG!=0){
+        snprintf(status, 4*sizeof(char), "%s", "SIG");
+    } else {
+        snprintf(status, sizeof(status), "%d", last_exit_code);
+    }
     // Troncature du répertoire courant
     char truncated_cwd[BUFFER_SIZE];
     size_t cwd_length = strlen(cwd);
@@ -169,24 +176,26 @@ char *format_prompt(int last_exit_code) {
 }
 
 /*Fonction permettant de déterminer si un fichier comporte l'extension ext et qui est utilisée dans aux_for*/
-int get_ext(char* filename, char* ext){
-    char** res = stringSeparator(filename,".");
+int get_ext(char* filepath, char* ext){
+    char** res = stringSeparator(filepath,".");
     int i = 0;      /*dernier élément du tableau (supposément l'extension)*/
     while(res[i+1] != NULL){
         i++;
     }
     if(strcmp(res[i],ext) == 0){
+        free(res);
         return 0;
     }else{
+        free(res);
         return 1;
     }
 }
 
 /*Fonction permettant de déterminer si un fichier est du type indiqué par le paramètre type et qui est utilisée dans aux_for et for_fsh*/
-int is_type(char* file, char *type){
-    struct stat info;   
-    if (lstat(file,&info) == -1){ /*En cas d'erreur*/
-        printf("%s\n", file);
+int is_type(char* filepath, char *type){
+    struct stat info;  
+
+    if (lstat(filepath,&info) == -1){ /*En cas d'erreur*/
         perror("lstat");
         return 1;
     }
@@ -206,18 +215,64 @@ int is_type(char* file, char *type){
 
 /*Fonction contains_redirection commands : renvoie 1 si commands contient une redirection*/
 int contains_redirection(char **commands) {
-   for (int i = 0; commands[i] != NULL; i++) {
-       if (strcmp(commands[i], "<") == 0 ||
-           strcmp(commands[i], ">") == 0 ||
-           strcmp(commands[i], ">|") == 0 ||
-           strcmp(commands[i], ">>") == 0 ||
-           strcmp(commands[i], "2>") == 0 ||
-           strcmp(commands[i], "2>|") == 0 ||
-           strcmp(commands[i], "2>>") == 0) {
-           return 1;
+    int inside_braces = 0; // Variable pour suivre si on est dans des accolades
+    for (int i = 0; commands[i] != NULL; i++) {
+        if (strcmp(commands[i], "{") == 0) {
+            inside_braces++; // Entrée dans un bloc d'accolades
+        } else if (strcmp(commands[i], "}") == 0) {
+            if (inside_braces > 0) {
+                inside_braces--; // Sortie d'un bloc d'accolades
+            }
+        } else if (inside_braces == 0) {
+            // Vérifie les redirections seulement si on est en dehors des accolades
+            if (strcmp(commands[i], "<") == 0 ||
+                strcmp(commands[i], ">") == 0 ||
+                strcmp(commands[i], ">|") == 0 ||
+                strcmp(commands[i], ">>") == 0 ||
+                strcmp(commands[i], "2>") == 0 ||
+                strcmp(commands[i], "2>|") == 0 ||
+                strcmp(commands[i], "2>>") == 0) {
+                return 1;
+            }
+        }
+    }
+
+    return 0; // Aucune redirection trouvée ou toutes étaient entre accolades
+}
+
+/* Fonction contains_pipeline commands : renvoie 1 si commands contient une pipeline */
+int contains_pipeline(char **commands){
+    
+    for (int i = 0; commands[i] != NULL; i++) {
+       if(strcmp(commands[i],"|")==0){
+        return 1;
        }
-   }
+    }
+
    return 0;
+}
+
+/*Fonction remove_substring : renvoie le contenu de str situé après to_remove */
+char *remove_substring(const char *to_remove, const char *str) {
+
+    const char *pos = strstr(str, to_remove); /* Trouve la position de la sous-chaîne à retirer */
+    
+    if (pos == NULL) {
+        char *result = malloc(strlen(str) + 1); /* Si to_remove n'est pas trouvé, retourne une copie de str */
+        if (result != NULL) {
+            strcpy(result, str);
+        }
+        return result;
+    }
+
+    pos += strlen(to_remove); /* Avancer le pointeur après to_remove */
+
+    char *result = malloc(strlen(pos) + 1); /* Mémoire pour le reste de la chaîne +1 pour le '\0' */
+    if (result != NULL) {
+        strcpy(result, pos); /* Copie uniquement la suite après to_remove */
+    }
+
+    return result;
 }
 
 /*Fonction handle_redirections commands : redirige les entrées et sorties en fonction de commands puis renvoie 0 si on peut exécuter*/
@@ -330,303 +385,4 @@ int handle_redirections(char **commands) {
         }
     }
     return 0;/*Tout est correct, prêt à exécuter la commande*/
-}
-
-/* GESTION D'ENTREE */
-
-/*commandfinder str interprète l'entrée str saisi par l'utilisateur et appelle la fonction correspondante
-ou affiche une erreur puis renvoie l'entier correspondant au résultat*/
-int commandfinder (char* str){
-    char** commands = stringSeparator(str," "); /*Sépare tout les mots de l'entrée str*/
-    if(commands[0]==NULL){ /*Si l'entrée est composée d'espace alors on ne change rien (on considère l'entrée comme vide)*/
-        free(commands);
-        return last_exit_code;
-    }
-
-    if (contains_redirection(commands)) {
-        if(handle_redirections(commands)==-1){return 1;}
-    }
-
-    if(strcmp(commands[0],"if")==0){ /*On entre la commande if*/
-        last_exit_code = if_fsh(commands); /*Gère toute la syntaxe et le résultat de la commande*/
-        free(commands);  /*Libère la mémoire allouée pour commands*/
-        return last_exit_code;
-    }
-
-    if(strcmp(commands[0],"ftype")==0){ /*On entre la commande ftype*/
-        if(commands[1]==NULL){ /*Il n y a pas de deuxième mot*/
-            errno = EINVAL; /* Argument invalide */
-            perror("ftype");
-            free(commands);
-            last_exit_code = 1;
-            return 1;
-        }else if(commands[2]!=NULL){ /*Il y a plus de mots que demandé*/
-            errno = E2BIG; /* Trop d'arguments */
-            perror("ftype");
-            last_exit_code = 1;
-            free(commands);
-            return 1;
-        }
-        last_exit_code = ftype_fsh(commands[1]);
-        free(commands);  /*Libère la mémoire allouée pour commands*/
-        return last_exit_code;
-    }
-
-    else if(strcmp(commands[0],"cd")==0){ /*On entre la commande cd*/
-        if(commands[1]!=NULL && commands[2]!=NULL){
-            errno = E2BIG; /* Trop d'arguments */
-            perror("cd");
-            free(commands);
-            last_exit_code = 1;
-            return 1;
-        }
-        last_exit_code = cd_fsh(commands[1]);
-        free(commands);  /*Libère la mémoire allouée pour commands*/
-        return last_exit_code;
-    }
-
-    else if(strcmp(commands[0],"pwd")==0){ /*On entre la commande pwd*/
-        if(commands[1]!=NULL){
-            errno = EINVAL; /* Argument invalide */
-            perror("pwd");
-            free(commands);
-            last_exit_code = 1;
-            return 1;
-        }
-        last_exit_code = pwd_fsh();
-        free(commands);  /*Libère la mémoire allouée pour commands*/
-        return last_exit_code;
-    }
-
-    else if(strcmp(commands[0],"exit")==0){ /*On entre la commande exit*/
-        if(commands[1]!=NULL){
-            if(commands[2]!=NULL){
-                errno = E2BIG; /* Trop d'arguments */
-                perror("exit");
-                free(commands);
-                last_exit_code = 1;
-                return 1;
-            } else if(strcmp(commands[1],"0")!=0 && atoi(commands[1])==0){ /*On entre un argument qui n'est pas un entier*/
-                errno = EINVAL; /* Argument invalide */
-                perror("exit");
-                free(commands);
-                last_exit_code = 1;
-                return 1;
-            } else {
-                last_exit_code = exit_fsh(atoi(commands[1])); /*On appelle exit avec un argument*/
-                free(commands);  /*Libère la mémoire allouée pour commands*/
-                return last_exit_code; /*Normalement jamais atteint*/
-            }
-        }
-        last_exit_code = exit_fsh(last_exit_code);  /*Appelle exit sans argument*/
-        free(commands);  /*Libère la mémoire allouée pour commands*/
-        return last_exit_code; /*Normalement jamais atteint*/
-    }
-
-    else if(strcmp(commands[0],"for")==0){ /*On entre la commande for*/
-        int i=0;
-        int j=0; /* compteur permettant de détecter l'indice de l'occurence de la boucle for désignée par '{'*/
-        while(commands[i+1]!=NULL){if(strcmp(commands[i],"{") == 0 && j == 0){j=i; i++;} else {i++;}} /*Permet d'avoir l'index du dernier mot de l'entrée str et de l'occurence de l'instruction de la boucle for (première s'il y a plusieurs occurences)*/
-            if(commands[1] == NULL || strlen(commands[1]) != 1 || commands[2] == NULL || strcmp(commands[2],"in") != 0 ||   /*Vérification de l'écriture correcte de la commande for*/
-                commands[3] ==NULL || j == 0 || i-j == 1){
-                    write(STDOUT_FILENO, "Commande introuvable\n", 21);
-                    free(commands);
-                    last_exit_code = 1;
-                    return 1;
-            }
-        int k = 4;
-        while(k<j && commands[k] != NULL){         /*vérification de l'écriture correcte de la commande for avec les options s'il y en a*/
-            if ((strcmp(commands[k],"-A") != 0 && strcmp(commands[k],"-r") != 0 && strcmp(commands[k],"-e") != 0 && strcmp(commands[k],"-t") != 0 ) || 
-            ((strcmp(commands[k],"-e") == 0 || strcmp(commands[k],"-t") ==0) && k == j-1) || strcmp(commands[i],"}") != 0){ 
-                write(STDOUT_FILENO, "Commande introuvable\n", 21);
-                free(commands);
-                last_exit_code = 1;
-                return 1;
-            }else{
-                if ((strcmp(commands[k],"-e") == 0 || strcmp(commands[k],"-t") ==0) && commands[k+1] != NULL) {
-                    k += 2;
-                }else{
-                    k++;
-                }
-            }
-            
-        }
-        int cpt_opt = j-3; /*Compteur du nombre d'options présents dans le for pour malloc*/
-        char** options = malloc(sizeof(char*)*cpt_opt);  /*ajoute les options(s'il y en a) et des paramètres(EXT et TYPE) dans un tableau qui sera utilisé dans la fonction for_fsh*/
-        int cpt = 0;
-        for(int i = 4; i < j ; i++){
-            options[cpt] = commands[i];
-            cpt++;
-        }
-        options[cpt] = NULL;
-        i = j; /*Premier élément de la boucle*/
-        int n = 0; /*Compteur de la taille de la commande de la boucle for pour malloc*/
-        while(commands[i+1] != NULL){ /*Calcule la taille de malloc*/
-            n = n + strlen(commands[i]) + 1;
-            i++;
-        }
-        char* loopbody = malloc(sizeof(char)*(n+1)); /*Va stocker le contenu du corps de la boucle*/
-        *loopbody = '\0';
-        i=j+1;
-        while(commands[i+1] != NULL){
-            loopbody = strcat(loopbody,commands[i]); /*Prend chaque élement puis un espace*/
-            loopbody = strcat(loopbody," ");    
-            i++;
-        }
-        last_exit_code = for_fsh(commands[1], commands[3], loopbody, options);
-        free(options);   /*Libère la mémoire allouée pour options*/
-        free(commands);  /*Libère la mémoire allouée pour commands*/
-        free(loopbody);  /*Libère la mémoire allouée pour loopbody*/
-        return last_exit_code;
-    }
-    else{
-        switch(fork()){ /*On duplique le processus courant pour utiliser execvp*/
-            case -1 : perror("fork");
-                free(commands);
-                last_exit_code = 1;
-                return 1; /*Cas d'erreur de fork*/
-            case 0 : int st = execvp(commands[0], commands); /*Processus fils : execvp prend le contrôle du processus ou renvoie -1 en cas d'echec*/
-                if(st == -1){ /*En cas d'échec , termine le processus*/
-                    perror("execvp");
-                    free(commands);
-                    exit_fsh(1);
-                }
-                break;
-            default : /*Processus père*/
-                int status;
-                wait(&status); /*Attend que son processus enfant finisse avant de continuer*/
-                free(commands);
-                last_exit_code = WEXITSTATUS(status);
-                return(last_exit_code);
-        }
-    }
-    free(commands);
-    last_exit_code = 1;
-    return 1; /*Jamais atteint , permet d'alléger les warnings*/
-}
-
-/* Fonction pour gérer une commande avec un pipe */
-int commandExecWithPipes(char *input) {
-    int saved_stdin = dup(STDIN_FILENO);   /* Sauvegarde des descripteurs */
-    int saved_stdout = dup(STDOUT_FILENO);
-    int saved_stderr = dup(STDERR_FILENO);
-
-    char *copy = malloc(sizeof(char) * strlen(input) + 1);  /* Copie de l'input */
-    strcpy(copy, input);
-
-    char **cmds = stringSeparator(copy, "|");  /* Sépare les commandes par '|' */
-    int i = 0;
-
-    /* Boucle pour traiter chaque commande séparée par un pipe */
-    while (cmds[i] != NULL) {
-        int pipefds[2];
-        if (pipe(pipefds) == -1) {  /* Créer un pipe */
-            perror("pipe");
-            exit(EXIT_FAILURE);
-        }
-
-        if (fork() == 0) {  /* Processus fils pour exécuter la commande */
-            if (i > 0) {  /* Si ce n'est pas la première commande, redirige l'entrée depuis le pipe précédent */
-                if (dup2(pipefds[0], STDIN_FILENO) == -1) {
-                    perror("dup2 stdin");
-                    exit(EXIT_FAILURE);
-                }
-            }
-            if (cmds[i + 1] != NULL) {  /* Si ce n'est pas la dernière commande, redirige la sortie vers le pipe suivant */
-                if (dup2(pipefds[1], STDOUT_FILENO) == -1) {
-                    perror("dup2 stdout");
-                    exit(EXIT_FAILURE);
-                }
-            }
-            close(pipefds[0]);
-            close(pipefds[1]);
-
-            /* Exécution de la commande */
-            commandfinder(cmds[i]);
-            perror("execvp");  /* Si execvp échoue */
-            exit(EXIT_FAILURE);
-        } else {
-            close(pipefds[1]);  /* Le processus parent ferme l'écriture du pipe */
-            if (i > 0) {
-                close(pipefds[0]);  /* Le parent ferme la lecture du pipe s'il n'a pas besoin de l'utiliser */
-            }
-        }
-
-        i++;  /* Passer à la commande suivante */
-    }
-
-    /* Attendre que tous les processus enfants se terminent */
-    for (int j = 0; j < i; j++) {
-        wait(NULL);
-    }
-
-    /* Restauration des descripteurs originaux */
-    if (dup2(saved_stdin, STDIN_FILENO) == -1 ||
-        dup2(saved_stdout, STDOUT_FILENO) == -1 ||
-        dup2(saved_stderr, STDERR_FILENO) == -1) {
-        perror("dup2");
-        exit(EXIT_FAILURE);
-    }
-
-    free(cmds);  /* Libérer la mémoire allouée */
-    free(copy);
-    close(saved_stdin);
-    close(saved_stdout);
-    close(saved_stderr);
-
-    return last_exit_code;
-}
-
-/*commandExec input permet de séparer l'entrée input de l'utilisateur par rapport aux ';' présents tout en ignorant les ';' présents entre accolade 
-car ils font partie d'une commande qui sera exécutée plus tard avec laquelle la fonction sera rappelée*/
-int commandExec (char* input) {
-    int saved_stdin = dup(STDIN_FILENO); /*Sauvegarde des descripteurs pour les remettre après redirection*/
-    int saved_stdout = dup(STDOUT_FILENO);
-    int saved_stderr = dup(STDERR_FILENO);
-    char *copy = malloc (sizeof(char)*strlen(input)+1); /*Copie de l'input pour pouvoir s'en servir*/
-    strcpy (copy,input);
-    char **cmds = stringSeparator(copy," "); /*Sépare les commandes à executer*/
-    if (strchr(input, '|') != NULL && contains_redirection(cmds)==0) { /* Vérification de la présence d'un pipe (|) dans la commande */
-            last_exit_code = commandExecWithPipes(copy);/* Appel de la fonction qui gère les pipes si un tube est trouvé */
-            return last_exit_code; /* On quitte la boucle principale une fois que le pipe est géré */
-        }
-    int i = 0; /*Commande qui sert dans la recherche de la taille de la commande*/
-    int compt = 0; /*Sert à voir si les accolades sont ouvertes ou pas pour savoir si on est dans une commande ou pas*/
-    int n = 0; /*Taille du malloc*/
-    int ibis = 0; /*Deuxième compteur qui sert lors de la réecriture de la commande*/
-    while(cmds[i]!=NULL){ /*Execute chaque commande une par une*/
-        while(cmds[i] != NULL && ((compt>0) || (strcmp(cmds[i],";"))!=0) ) { /*Tant qu'il y a encore des mots et que le point-virgules fait partie d'une commande*/
-            if (strcmp(cmds[i],"{")==0) {compt++;} /*On compte les accolades ouvrantes et fermantes pour savoir si la commande est finie ou pas encore*/
-            if (strcmp(cmds[i],"}")==0) {compt--;} /*Trop d'accolades fermantes est une erreur de syntaxe*/
-            n = n + strlen(cmds[i]) + 1;
-            i++;
-        }
-        char* commande = malloc (sizeof(char)*(n+1)); /*Permet de vider la chaîne à chaque passage tout en ayant la bonne taille*/
-        *commande = '\0';
-        n = 0;
-        compt = 0;
-        while(cmds[ibis] != NULL && ((compt>0) || (strcmp(cmds[ibis],";"))!=0) ) { /*Tant qu'il y a encore des mots ou que le point-virgules fait partie d'une commande*/
-            if (strcmp(cmds[ibis],"{")==0) {compt++;}
-            if (strcmp(cmds[ibis],"}")==0) {compt--;}
-            commande = strcat(commande,cmds[ibis]); /*Ecrit la commande en ajoutant un espace entre chaque mot*/
-            commande = strcat(commande," ");
-            ibis++;
-        }
-        last_exit_code = commandfinder(commande); /*Gestion de l'input*/
-        if (dup2(saved_stdin, STDIN_FILENO) == -1 || /*On remet les descripteur tels qu'ils étaient avant l'appel avec une gestion d'erreur*/
-        dup2(saved_stdout, STDOUT_FILENO) == -1 || 
-        dup2(saved_stderr, STDERR_FILENO) == -1) {
-            perror("dup2");
-            exit(EXIT_FAILURE);
-        }
-        free(commande); /*On libère la commande qui vient d'être faite avant de malloc une nouvelle commande*/
-        compt=0;
-        if (cmds[i]!=NULL) { i++;ibis++; } /*Permet de sauter les ';' qu'on n'utilise pas dans les commandes*/
-    }
-    free(cmds); /*Faire un deepfree*/
-    free(copy);
-    close(saved_stdin);
-    close(saved_stdout);
-    close(saved_stderr);
-    return last_exit_code;
 }
