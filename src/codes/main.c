@@ -7,10 +7,13 @@
 #include <readline/history.h>
 #include "utilities.h"
 #include "commands.h"
+#include "signals.h"
+#include "inputHandler.h"
 
 /* BOUCLE MAIN */
 
 int main() {
+    initSignals();
     rl_outstream = stderr;
     int last_exit_code = 0;
 
